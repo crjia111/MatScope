@@ -1,4 +1,4 @@
-"""Real AstaBench adapter for SciMesh (OSD).
+"""Real AstaBench adapter for MatScope (OSD).
 
 The evaluated model runs inside OSD. Inspect remains the benchmark controller:
 it owns the sample state, official tools, cutoff filters, scorers, and logs.

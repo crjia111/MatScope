@@ -70,8 +70,10 @@
 }
 
 .brandMark img {
+  display: block;
   height: 22px;
-  width: auto;
+  width: 22px;
+  object-fit: cover;
 }
 
 /* The wordmark keeps this app's serif; DSH's box (24px, 600) around it. */

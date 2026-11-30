@@ -1,7 +1,7 @@
 [project]
-name = "scimesh-langgraph-runtime"
+name = "matscope-langgraph-runtime"
 version = "0.1.0"
-description = "Pinned LangGraph workflow scheduler runtime for SciMesh"
+description = "Pinned LangGraph workflow scheduler runtime for MatScope"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "langgraph>=1.0.0,<1.2.0",

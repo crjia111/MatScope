@@ -225,21 +225,21 @@
     "heading": "무엇을 살펴볼까요?",
     "subheading": "아래에 분석 내용을 설명하거나, 다음 중 하나로 시작해 보세요.",
     "subheadingNoCards": "아래에 분석 내용을 설명해 주세요.",
-    "demo": {
-      "title": "데모 분석을 처음부터 끝까지 실행",
-      "description": "데이터셋을 시뮬레이션하고, 모델을 적합시키고, 그림과 추적 가능한 리포트를 생성합니다."
+    "structure": {
+      "title": "구조 생성 및 계산",
+      "description": "결정 후보를 제한된 수만큼 생성하고 CIF를 검증한 뒤 지원되는 에너지 또는 구조 완화 계산을 실행합니다."
     },
-    "analyze": {
-      "title": "내 데이터 분석",
-      "description": "추가한 파일을 에이전트에게 지정하면 그림과 리포트를 받을 수 있습니다."
+    "literature": {
+      "title": "문헌 검색",
+      "description": "연구 질문에 맞는 논문을 찾고 출처 링크가 포함된 목록을 저장합니다."
     },
-    "audit": {
-      "title": "리포트 추적성 감사",
-      "description": "인용, 출처 없는 수치, 그림과 코드 간 일치 여부를 확인합니다."
+    "database": {
+      "title": "재료 데이터베이스 조회",
+      "description": "출처와 CIF 이력을 보존하면서 재료 레코드와 구조를 가져옵니다."
     },
-    "example-climate": {
-      "title": "예제 살펴보기: 기후 변화 추세",
-      "description": "실제 NASA GISTEMP 데이터 — 추세, 연대별 비교, 그림, 리포트."
+    "materials-research": {
+      "title": "재료 연구 워크플로 실행",
+      "description": "문헌, 데이터베이스 탐색, 후보 구조, 지원되는 계산과 근거가 연결된 보고서를 구성합니다."
     },
     "error": {
       "setup": "예제를 설정할 수 없습니다: {{message}}"

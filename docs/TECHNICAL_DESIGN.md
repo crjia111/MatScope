@@ -1,4 +1,4 @@
-# SciMesh - Technical Design
+# MatScope - Technical Design
 
 > **Implementation status (v0.1, 2026-07-02).** Built and verified: Tauri 2 shell + React
 > UI; **OpenCode** bundled as an isolated sidecar (auto-started, app-private config/data,
@@ -18,7 +18,7 @@ extensibility to Jupyter, HPC, Modal, Docker, and remote servers.
 ## 2. Overall architecture
 
 ```text
-SciMesh
+MatScope
 ├── Desktop Shell: Tauri 2
 ├── Frontend: React + TypeScript + Vite
 ├── UI System: Tailwind CSS + Radix UI / shadcn-style components
@@ -48,7 +48,7 @@ small, fast, secure cross-platform apps built from a single codebase.
 
 If later needs arise — complex browser capabilities, a more mature desktop ecosystem,
 identical embedded Chromium behavior, or many native Node.js modules — Electron could be
-reconsidered. But SciMesh's core is the workbench, files, agents, runtime, and
+reconsidered. But MatScope's core is the workbench, files, agents, runtime, and
 artifacts, which do not need Chromium-level capabilities, so Tauri fits better.
 
 ## 4. Frontend
@@ -371,8 +371,8 @@ secrets). Never enter provenance, logs, crash reports, git, or exported projects
 
 ### 12.1 macOS
 
-Outputs: `SciMesh_<version>_aarch64.dmg`,
-`SciMesh_<version>_x64.dmg`, and a universal build (later).
+Outputs: `MatScope_<version>_aarch64.dmg`,
+`MatScope_<version>_x64.dmg`, and a universal build (later).
 Code signing / notarization needs an Apple
 Developer account; a free account cannot notarize, so users may still see an
 "unverified" prompt.
@@ -480,7 +480,7 @@ the cause, a fallback suggestion, a retry button, and an edit-plan button.
 Monorepo:
 
 ```text
-scimesh/
+matscope/
   apps/desktop/{src,src-tauri}/
   packages/{ui,shared,sdk}/
   runtime/{manager,agent-profile,osd-plugin,mcp,skills}/

@@ -220,7 +220,7 @@ fn resolve(args: &Args) -> Result<(String, String, String), String> {
     // The app has served this machine before but is not listening now: it is
     // closed, or restarting (an update). Its terminals keep running meanwhile.
     if local_gateway_known(args) {
-        return Err("the SciMesh app is not running, or is restarting. Its terminals keep \
+        return Err("the MatScope app is not running, or is restarting. Its terminals keep \
                     running; retry in a few seconds once the app is open."
             .into());
     }

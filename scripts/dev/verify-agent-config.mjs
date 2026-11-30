@@ -48,11 +48,14 @@ await put(join(profile, "skills", "shared", "SKILL.md"), "Bundled fallback skill
 await cp(join(repository, "runtime", "agent-profile", "agent"), join(profile, "agents"), { recursive: true });
 await cp(join(repository, "runtime", "agent-profile", "command"), join(profile, "commands"), { recursive: true });
 await cp(join(repository, "runtime", "skills", "core", "materials-research"), join(profile, "skills", "materials-research"), { recursive: true });
+for (const id of ["thermal-screening", "synthesis-planning"]) {
+  await cp(join(repository, "runtime", "skills", "core", id), join(profile, "skills", id), { recursive: true });
+}
 await put(join(root, "projects", "opencode.json"), "{ invalid ancestor JSON");
 await put(join(profile, "agent.json"), JSON.stringify({
   schemaVersion: 1,
   plugin: [join(repository, "runtime", "osd-plugin").replaceAll("\\", "/"), "-opencode.config.skill", "-opencode.config.compatibility"],
-  permission: { bash: "ask", external_directory: "deny", webfetch: "ask" },
+  permission: { bash: "ask", science_execution: "ask", external_directory: "deny", webfetch: "ask" },
 }));
 let diagnostic = "";
 const server = spawn(binary, ["serve", "--hostname", "127.0.0.1", "--port", String(port)], {
@@ -105,7 +108,7 @@ try {
     const skills = await rows("skill", directory);
     const agentIds = agents.map((row) => row.id ?? row.name);
     const skillIds = skills.map((row) => row.id ?? row.name);
-    for (const id of ["literature-researcher", "materials-data", "materials-designer", "materials-simulation", "materials-recommender", "experiment-planner", "reviewer"]) {
+    for (const id of ["literature-researcher", "materials-data", "materials-designer", "materials-simulation", "materials-recommender", "experiment-planner", "research-synthesizer", "reviewer"]) {
       const role = agents.find((row) => row.id === id);
       assert.ok(role, `Bundled role ${id} was not deployed`);
       assert.equal(role.mode, id === "reviewer" ? "primary" : "subagent");
@@ -113,6 +116,8 @@ try {
       assert.ok(role.permissions.some((rule) => ["task", "subagent"].includes(rule.action) && rule.effect === "deny"), `${id} may delegate recursively: ${JSON.stringify(role.permissions)}`);
     }
     assert.ok(skillIds.includes("materials-research"), "The research coordination skill is missing");
+    assert.ok(skillIds.includes("thermal-screening"), "The deterministic screening skill is missing");
+    assert.ok(skillIds.includes("synthesis-planning"), "The dedicated preparation skill is missing");
     assert.ok(agentIds.includes(`scoped-${own}`), `Project ${own} did not load its role. ${diagnostic}`);
     assert.ok(!agentIds.includes(`scoped-${other}`), "A role crossed workspace boundaries");
     assert.ok(!agentIds.includes("legacy-leak"), "Legacy .opencode discovery is still active");

@@ -23,7 +23,7 @@ describe("notifyPermissionRequest", () => {
 
     expect(notificationPlugin.requestPermission).not.toHaveBeenCalled();
     expect(notificationPlugin.sendNotification).toHaveBeenCalledWith({
-      title: "SciMesh needs your approval",
+      title: "MatScope needs your approval",
       body: "bash\nnpm install",
     });
   });
@@ -38,7 +38,7 @@ describe("notifyPermissionRequest", () => {
 
     expect(notificationPlugin.requestPermission).toHaveBeenCalledTimes(1);
     expect(notificationPlugin.sendNotification).toHaveBeenCalledWith({
-      title: "SciMesh needs your approval",
+      title: "MatScope needs your approval",
       body: "webfetch\nhttps://example.com",
     });
   });

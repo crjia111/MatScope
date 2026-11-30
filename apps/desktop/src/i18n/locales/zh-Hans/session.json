@@ -225,21 +225,21 @@
     "heading": "我们该研究什么？",
     "subheading": "在下方描述您的分析——或从以下选项开始。",
     "subheadingNoCards": "在下方描述您的分析。",
-    "demo": {
-      "title": "端到端运行一次演示分析",
-      "description": "模拟一份数据集，拟合模型，并生成图表和可追溯的报告。"
+    "structure": {
+      "title": "结构生成与计算",
+      "description": "生成有限数量的晶体候选结构，校验 CIF，并执行受支持的能量或弛豫计算。"
     },
-    "analyze": {
-      "title": "分析我的数据",
-      "description": "让代理处理您添加的文件；获取图表和报告。"
+    "literature": {
+      "title": "文献检索",
+      "description": "围绕研究问题查找论文，并保存带来源链接的文献目录。"
     },
-    "audit": {
-      "title": "审查报告的可追溯性",
-      "description": "检查引用、无来源数字，以及图表与代码的一致性。"
+    "database": {
+      "title": "材料数据库查询",
+      "description": "检索材料记录与结构，同时保留数据来源和 CIF 溯源信息。"
     },
-    "example-climate": {
-      "title": "探索示例：气候趋势",
-      "description": "真实的 NASA GISTEMP 数据——趋势、十年对比、图表和报告。"
+    "materials-research": {
+      "title": "综合材料研究",
+      "description": "串联文献、数据库检索、候选结构、可用计算与证据可追溯的报告。"
     },
     "error": {
       "setup": "无法设置示例：{{message}}"

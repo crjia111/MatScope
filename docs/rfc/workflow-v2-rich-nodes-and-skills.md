@@ -1,8 +1,8 @@
-# SciMesh Workflow v2 Development Plan: Rich Nodes, Non-Agent Hybrid Orchestration, and Skills-Driven Assembly
+# MatScope Workflow v2 Development Plan: Rich Nodes, Non-Agent Hybrid Orchestration, and Skills-Driven Assembly
 
 > **Document version**: `v2.0.0-draft`
 > **Date**: 2026-11-28
-> **Code baseline**: SciMesh `0214570` (`SCHEMA_VERSION = 1`, OpenCode `2.2.5`, dual-engine `LangGraph` / `EvoFlow`)
+> **Code baseline**: MatScope `0214570` (`SCHEMA_VERSION = 1`, OpenCode `2.2.5`, dual-engine `LangGraph` / `EvoFlow`)
 > **Reference open-source projects**: Dify (`GraphEngine` / `VariablePool`), n8n (node categories and `n8n-io/skills`), Windmill (multilingual script nodes), Sim Studio (deterministic logic + HITL approvals), Orbflow (CEL expression routing), and `agentskills.io` (progressive disclosure specification)
 
 ---
@@ -10,7 +10,7 @@
 ## 0. Objectives and Code Review Findings
 
 ### 0.1 Core Objectives
-1. **Break the constraint that every node must be an Agent**: While preserving SciMesh's workspace isolation, approval gating, SHA-256 artifact receipts (`ArtifactReceipt`), and recoverable run state, introduce lightweight LLM, deterministic scripting, direct MCP tool invocation, HTTP requests, template transformations, conditional routing, bounded loops, and human-gate nodes.
+1. **Break the constraint that every node must be an Agent**: While preserving MatScope's workspace isolation, approval gating, SHA-256 artifact receipts (`ArtifactReceipt`), and recoverable run state, introduce lightweight LLM, deterministic scripting, direct MCP tool invocation, HTTP requests, template transformations, conditional routing, bounded loops, and human-gate nodes.
 2. **Maintain both structured state and the file contract**: Add node-level structured outputs (`outputs`) and a variable-reference pool alongside the existing `ArtifactInput` / `Handoff` file evidence chain, eliminating the overhead of writing a file merely to pass a single field.
 3. **Skills-driven automatic workflow assembly**: Use `SKILL.md` progressive disclosure instead of a bloated global system prompt, enabling the Agent to automatically compose, validate, save, and run hybrid workflows from actual runtime capabilities (Experts + MCP Tools + Skills + deterministic nodes).
 
@@ -176,7 +176,7 @@ Split execution in [mod.rs](file:///D:/CodingProject/open-science/crates/osd-cor
 ### Module 6 (M6): Skills-Driven Automatic Assembly and Generation
 
 #### 6.1 Core Skill: `runtime/skills/core/workflow-composer/`
-Package as a built-in Core Skill according to the SciMesh layered skill specification ([runtime/skills/README.md](file:///D:/CodingProject/open-science/runtime/skills/README.md)):
+Package as a built-in Core Skill according to the MatScope layered skill specification ([runtime/skills/README.md](file:///D:/CodingProject/open-science/runtime/skills/README.md)):
 * **`SKILL.md`**:
   * Define the golden rules of workflow orchestration (**prefer deterministic nodes over Agent use**: choose `code` for data cleaning/statistical figures, `tool`/`http` for literature search/API retrieval, `if_else` for routing, and `agent` or `llm` only for open-ended reasoning and synthesis).
   * Define the standard four-step assembly sequence: **capability discovery (`workflow_list_capabilities`) → topology and variable design → local static validation (`workflow_validate`) → request save or run (`workflow_save` / `workflow_run`)**.

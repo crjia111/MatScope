@@ -37,7 +37,7 @@ try {
   }
 
   ensureOsdSidecar(triple);
-  console.log(`SciMesh development runtime is ready for ${triple}.`);
+  console.log(`MatScope development runtime is ready for ${triple}.`);
 } catch (error) {
   console.error(`\n${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;

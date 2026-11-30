@@ -1,7 +1,7 @@
-"""SciMesh LangGraph workflow scheduler bridge.
+"""MatScope LangGraph workflow scheduler bridge.
 
 LangGraph owns DAG topology validation, StateGraph compilation, dependency
-resolution, and SQLite checkpointing per run thread. SciMesh's Rust WorkflowHost
+resolution, and SQLite checkpointing per run thread. MatScope's Rust WorkflowHost
 owns native OpenCode sessions, model policies, approvals, receipts, and artifacts.
 """
 from __future__ import annotations
@@ -109,7 +109,7 @@ def identity() -> dict[str, Any]:
 
 
 def build_compiled_definition_graph(definition: dict[str, Any]):
-    """Compile a LangGraph StateGraph from a SciMesh WorkflowDefinition."""
+    """Compile a LangGraph StateGraph from a MatScope WorkflowDefinition."""
     from langgraph.graph import END, START, StateGraph
 
     nodes = definition.get("nodes")
@@ -348,9 +348,9 @@ def request(value: Any) -> dict[str, Any]:
             raise BridgeError("Invalid LangGraph validation input")
         definition = payload.get("definition")
         if not isinstance(definition, dict) or definition.get("schemaVersion") not in {1, 2} or not isinstance(definition.get("nodes"), list):
-            raise BridgeError("Invalid SciMesh workflow definition")
+            raise BridgeError("Invalid MatScope workflow definition")
         if not isinstance(payload.get("workspacePath"), str):
-            raise BridgeError("Invalid SciMesh workspace")
+            raise BridgeError("Invalid MatScope workspace")
         return validate_definition(payload)
     if operation != "ready":
         raise BridgeError("Unsupported LangGraph bridge operation")

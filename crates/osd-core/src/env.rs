@@ -356,9 +356,9 @@ mod tests {
         assert_eq!(resource_root_near(&archive), Some(archive_resources));
 
         // 2. macOS .app — the binary in Contents/MacOS, resources in Contents/Resources.
-        let macos = root.join("SciMesh.app/Contents/MacOS");
+        let macos = root.join("MatScope.app/Contents/MacOS");
         std::fs::create_dir_all(&macos).unwrap();
-        let app_resources = root.join("SciMesh.app/Contents/Resources");
+        let app_resources = root.join("MatScope.app/Contents/Resources");
         marker(&app_resources);
         assert_eq!(
             resource_root_near(&macos).map(|p| std::fs::canonicalize(p).unwrap()),
@@ -375,7 +375,7 @@ mod tests {
         let usr = root.join("usr");
         let bin = usr.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        let product = usr.join("lib").join("SciMesh");
+        let product = usr.join("lib").join("MatScope");
         marker(&product);
         // A sibling that is NOT a resource root must not be picked.
         std::fs::create_dir_all(usr.join("lib").join("something-else")).unwrap();

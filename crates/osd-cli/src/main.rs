@@ -1,4 +1,4 @@
-// osd — SciMesh from a terminal.
+// osd — MatScope from a terminal.
 //
 // Two halves that share one core: `osd server` IS the workbench (workspace,
 // agent runtime, web client, gateway) with no window, and everything else is a
@@ -16,7 +16,7 @@ mod settings;
 use args::Args;
 
 const USAGE: &str = "\
-osd — SciMesh without a window
+osd — MatScope without a window
 
   osd server [options]              serve the workbench (web UI + API) here
   osd login --gateway U --token T   remember a gateway to talk to
@@ -88,7 +88,7 @@ osd — SciMesh without a window
   osd settings [--json]             the desktop's settings and their values
   osd settings set KEY=VALUE… --reason R [--no-wait]
                                     ask the user to change them: one request,
-                                    approved in the SciMesh window
+                                    approved in the MatScope window
   osd settings status <id>          the user's decision on a request
 
   osd model                         the default model every turn uses

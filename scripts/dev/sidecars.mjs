@@ -1,8 +1,8 @@
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   rmSync,
   statSync,
@@ -75,6 +75,20 @@ function latestMtime(path) {
   }, stat.mtimeMs);
 }
 
+function copyResourceDirectory(source, destination) {
+  mkdirSync(destination, { recursive: true });
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name);
+    const to = join(destination, entry.name);
+    // Follow links, as resources must remain usable in the staged snapshot.
+    if (statSync(from).isDirectory()) {
+      copyResourceDirectory(from, to);
+    } else {
+      copyFileSync(from, to);
+    }
+  }
+}
+
 export function osdNeedsBuild(triple) {
   const output = sidecarPath("osd", triple);
   if (!existsSync(output)) return true;
@@ -145,40 +159,49 @@ export function ensureOsdSidecar(triple) {
 
 export function stageGatewayRuntime(triple) {
   assertDevRuntime(triple);
-  const stage = join(binariesDir, "dev-web");
+  // Each launch gets a complete snapshot. Replacing a running gateway's
+  // executables fails on Windows and can leave its resources half-removed.
+  const stage = mkdtempSync(join(binariesDir, "dev-web-"));
   const binaries = join(stage, "binaries");
   const resources = join(stage, "resources");
   const resolvedStage = resolve(stage);
   if (!resolvedStage.startsWith(`${resolve(binariesDir)}${sep}`)) {
     throw new Error(`refusing to stage outside ${binariesDir}: ${stage}`);
   }
-  rmSync(stage, { recursive: true, force: true });
-  mkdirSync(binaries, { recursive: true });
-  for (const name of sidecarNames) {
-    copyFileSync(
-      sidecarPath(name, triple),
-      join(binaries, `${name}${executableSuffix}`),
-    );
-  }
-  for (const [source, destination] of [
-    ["runtime/osd-plugin", "osd-plugin"],
-    ["runtime/computer", "computer"],
-    ["runtime/skills/external/ai4s-skills", "skills"],
-    ["runtime/skills/external/anthropic-skills", "skills-office"],
-    ["runtime/skills/external/agent-browser", "skills-agent-browser"],
-    ["runtime/skills/core", "skills-core"],
-    ["runtime/agent-profile/agent", "profile/agent"],
-    ["runtime/agent-profile/command", "profile/command"],
-    ["runtime/harness", "harness"],
-    ["runtime/workflow", "workflow"],
-    ["runtime/acp-server", "acp-server"],
-    ["examples/climate-trends", "examples/climate-trends"],
-  ]) {
-    const from = join(repoRoot, source);
-    if (!existsSync(from)) {
-      throw new Error(`development resource is missing: ${from}`);
+  const cleanup = () => rmSync(stage, {
+    recursive: true, force: true, maxRetries: 5, retryDelay: 100,
+  });
+  try {
+    mkdirSync(binaries, { recursive: true });
+    for (const name of sidecarNames) {
+      copyFileSync(
+        sidecarPath(name, triple),
+        join(binaries, `${name}${executableSuffix}`),
+      );
     }
-    cpSync(from, join(resources, destination), { recursive: true });
+    for (const [source, destination] of [
+      ["runtime/osd-plugin", "osd-plugin"],
+      ["runtime/computer", "computer"],
+      ["runtime/skills/external/ai4s-skills", "skills"],
+      ["runtime/skills/external/anthropic-skills", "skills-office"],
+      ["runtime/skills/external/agent-browser", "skills-agent-browser"],
+      ["runtime/skills/core", "skills-core"],
+      ["runtime/agent-profile/agent", "profile/agent"],
+      ["runtime/agent-profile/command", "profile/command"],
+      ["runtime/harness", "harness"],
+      ["runtime/workflow", "workflow"],
+      ["runtime/acp-server", "acp-server"],
+      ["examples/climate-trends", "examples/climate-trends"],
+    ]) {
+      const from = join(repoRoot, source);
+      if (!existsSync(from)) {
+        throw new Error(`development resource is missing: ${from}`);
+      }
+      copyResourceDirectory(from, join(resources, destination));
+    }
+    return { binaries, resources, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
   }
-  return { binaries, resources };
 }

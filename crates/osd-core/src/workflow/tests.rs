@@ -73,7 +73,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(id("scimesh-workflow-test").unwrap());
+        let path = std::env::temp_dir().join(id("matscope-workflow-test").unwrap());
         std::fs::create_dir_all(path.join("results")).unwrap();
         Self { path }
     }
@@ -86,7 +86,7 @@ impl Drop for Fixture {
                 .file_name()
                 .unwrap()
                 .to_string_lossy()
-                .starts_with("scimesh-workflow-test-")
+                .starts_with("matscope-workflow-test-")
         {
             let _ = std::fs::remove_dir_all(&self.path);
         }
@@ -125,7 +125,7 @@ impl Executor {
         )
         .unwrap();
         let value = Handoff {
-            protocol: "scimesh.expert.result".into(),
+            protocol: "matscope.expert.result".into(),
             schema_version: 1,
             assignment_id: request.attempt_id.clone(),
             status: HandoffStatus::Complete,
@@ -298,7 +298,7 @@ fn historical_engines_require_explicit_fork_and_never_dispatch_new_work() {
     {
         let store = host.lock().unwrap();
         let mut old = store.run(&run.run_id).unwrap();
-        old.engine = "scimesh-local".into();
+        old.engine = "matscope-local".into();
         store
             .connection
             .execute(
@@ -396,7 +396,7 @@ fn failed_branch_blocks_join_and_explicit_retry_rejects_stale_outcomes() {
     host.poll_once().unwrap();
     assert_eq!(executor.dispatches.load(Ordering::SeqCst), 3);
     let late = Handoff {
-        protocol: "scimesh.expert.result".into(),
+        protocol: "matscope.expert.result".into(),
         schema_version: 1,
         assignment_id: stale.attempt_id.clone(),
         status: HandoffStatus::Complete,
@@ -1147,7 +1147,7 @@ fn rich_v2_branching_templates_human_gate_tool_and_loop_execute_end_to_end() {
                 "kind": "tool",
                 "id": "read_tool",
                 "dependsOn": [],
-                "serverId": "scimesh",
+                "serverId": "matscope",
                 "toolName": "read_text_file",
                 "arguments": { "path": "results/sample.txt" }
             },
@@ -1308,7 +1308,7 @@ fn run_lease_on_error_continue_test_node_and_llm_in_loop_work() {
                 "kind": "tool",
                 "id": "read_first",
                 "dependsOn": [],
-                "serverId": "scimesh",
+                "serverId": "matscope",
                 "toolName": "read_text_file",
                 "arguments": { "path": "results/doc.txt" }
             },
@@ -1316,7 +1316,7 @@ fn run_lease_on_error_continue_test_node_and_llm_in_loop_work() {
                 "kind": "tool",
                 "id": "read_second",
                 "dependsOn": ["read_first"],
-                "serverId": "scimesh",
+                "serverId": "matscope",
                 "toolName": "read_text_file",
                 "arguments": { "path": "results/missing.txt" },
                 "onError": "continue"
@@ -1379,7 +1379,7 @@ fn run_lease_on_error_continue_test_node_and_llm_in_loop_work() {
     }
     let final_snap = host.inspect(&run.run_id).unwrap();
     assert_eq!(final_snap.status, RunStatus::Complete);
-    assert_eq!(final_snap.approved_leases, vec!["workflow.tool.scimesh/read_text_file".to_string()]);
+    assert_eq!(final_snap.approved_leases, vec!["workflow.tool.matscope/read_text_file".to_string()]);
     assert_eq!(final_snap.nodes[1].status, NodeStatus::Complete);
     assert_eq!(final_snap.nodes[1].attempts[0].outputs.as_ref().unwrap()["ok"], serde_json::json!(false));
     assert_eq!(final_snap.nodes[2].status, NodeStatus::Complete);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SciMesh",
+  "productName": "MatScope",
   "version": "0.7.3",
   "identifier": "com.ai4s.workbench",
   "build": {
@@ -14,7 +14,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "SciMesh",
+        "title": "MatScope",
         "width": 1440,
         "height": 900,
         "minWidth": 1000,

@@ -1387,9 +1387,9 @@ fn spawn_sidecar(env: &Env, port: u16, generation: u64) -> Result<Child, String>
         Err(e) => {
             crate::debug_log::append(env, &format!("OpenCode 1 history backup failed: {e}"));
             return Err(format!(
-                "SciMesh could not back up your conversation history before upgrading it, \
+                "MatScope could not back up your conversation history before upgrading it, \
                  so it left everything as it was and did not start: {e}. \
-                 Free some disk space, then restart SciMesh."
+                 Free some disk space, then restart MatScope."
             ));
         }
     }
@@ -1440,6 +1440,10 @@ fn spawn_sidecar(env: &Env, port: u16, generation: u64) -> Result<Child, String>
     // And again for computer use, which arrived later still.
     let existing = std::fs::read_to_string(&cfg_file).unwrap_or_default();
     if let Some(migrated) = crate::opencode_config::migrate_computer_permission(&existing) {
+        write_atomic(&cfg_file, &migrated)?;
+    }
+    let existing = std::fs::read_to_string(&cfg_file).unwrap_or_default();
+    if let Some(migrated) = crate::opencode_config::migrate_science_permission(&existing) {
         write_atomic(&cfg_file, &migrated)?;
     }
     // Same shape once more for bash tokens added after a mode was chosen.

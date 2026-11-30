@@ -617,7 +617,7 @@ pub fn handoff(
     request: &ExecutionRequest,
     value: &Handoff,
 ) -> Result<Vec<ArtifactReceipt>, String> {
-    if value.protocol != "scimesh.expert.result"
+    if value.protocol != "matscope.expert.result"
         || value.schema_version != 1
         || value.assignment_id != request.attempt_id
     {

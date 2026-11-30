@@ -1,4 +1,4 @@
-// The process an external editor spawns to drive SciMesh over ACP (#14).
+// The process an external editor spawns to drive MatScope over ACP (#14).
 //
 // Node-only, and deliberately NOT exported from the browser barrel: it owns
 // `process.stdin`/`stdout`, which the webview does not have. stdio is the only
@@ -124,9 +124,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const token = flag("token") ?? process.env.OPENSCIENCE_GATEWAY_TOKEN ?? "";
   if (!url || !token) {
     process.stderr.write(
-      "SciMesh ACP server: --url and --token are required " +
+      "MatScope ACP server: --url and --token are required " +
         "(or OPENSCIENCE_GATEWAY_URL / OPENSCIENCE_GATEWAY_TOKEN).\n" +
-        "Both are shown in SciMesh → Settings → Remote Access.\n",
+        "Both are shown in MatScope → Settings → Remote Access.\n",
     );
     process.exitCode = 2;
     return;
@@ -135,9 +135,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     await serveStdio({ url, token, version: flag("version") });
   } catch (err) {
     process.stderr.write(
-      `SciMesh ACP server: could not reach the desktop app at ${url} — ` +
+      `MatScope ACP server: could not reach the desktop app at ${url} — ` +
         `${err instanceof Error ? err.message : String(err)}\n` +
-        "Is SciMesh running with remote access enabled?\n",
+        "Is MatScope running with remote access enabled?\n",
     );
     process.exitCode = 1;
   }

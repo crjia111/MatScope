@@ -1,0 +1,9 @@
+{
+  "operations": {
+    "analyze-paper": {"script": "analyze_paper.py", "profile": "by-input", "resource": "chat"},
+    "download-paper": {"script": "download_paper.py"},
+    "extract-text": {"script": "extract_text.py", "profile": "by-input"},
+    "find-in-text": {"script": "find_in_text.py"},
+    "read-segment": {"script": "read_segment.py"}
+  }
+}

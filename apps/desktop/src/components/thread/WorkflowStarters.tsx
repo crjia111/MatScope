@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ChevronRight, FileSearch, FlaskConical, Globe2, LineChart } from "lucide-react";
-import { installExample, isTauri } from "@/lib/tauri";
+import { Atom, BookOpen, ChevronRight, Database, Layers3 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/cn";
 
@@ -14,48 +13,43 @@ export interface WorkflowStarter {
   prepare?: () => Promise<void>;
 }
 
-/** One-click full-workflow prompts (P0-1): a single request that carries the
- *  agent through data → code → figure → report, all inside the app. */
+/** One-click research prompts that route common materials workflows through
+ * the agent's installed skills and preserve their outputs in the workspace. */
 export const WORKFLOW_STARTERS: WorkflowStarter[] = [
   {
-    id: "demo",
-    icon: <FlaskConical size={17} strokeWidth={1.75} />,
+    id: "structure",
+    icon: <Atom size={17} strokeWidth={1.75} />,
     prompt:
-      "Run a complete demo analysis end to end: simulate a small dose–response dataset in Python, " +
-      "analyze it (fit + summary statistics), save one publication-quality figure as demo_analysis/figure1.png, " +
-      "and write demo_analysis/report.md summarizing the findings — every number in the report must come from " +
-      "the code you ran. Keep all files in the workspace.",
+      "Help me generate and calculate candidate material structures. Start by clarifying the composition, " +
+      "symmetry and calculation target; use the crystal-generation skill for bounded candidate generation, " +
+      "validate each CIF, then use structure-optimization for energy or relaxation calculations. Preserve " +
+      "original structures, parameters, model provenance and actual output paths in the workspace.",
   },
   {
-    id: "analyze",
-    icon: <LineChart size={17} strokeWidth={1.75} />,
+    id: "literature",
+    icon: <BookOpen size={17} strokeWidth={1.75} />,
     prompt:
-      "Analyze the data file I added to the workspace end to end: explore it, run the analysis in code, " +
-      "save at least one figure as a PNG, and write report.md with the findings — every number traced to " +
-      "the code that produced it. Ask me which file to use if there is more than one candidate.",
+      "Search the scientific literature for my research question using the literature-search skill. Preserve " +
+      "queries, sources, stable paper IDs, access limits and source failures; save a source-linked paper " +
+      "catalog in the workspace and distinguish metadata or abstracts from full-text evidence.",
   },
   {
-    id: "audit",
-    icon: <FileSearch size={17} strokeWidth={1.75} />,
+    id: "database",
+    icon: <Database size={17} strokeWidth={1.75} />,
     prompt:
-      "Use the traceability-review skill to audit the report or manuscript in my workspace: resolve every " +
-      "citation, flag numbers with no traceable source, and check figures against the code that generated them. " +
-      "Ask me which document to audit if there is more than one candidate.",
+      "Query materials databases for structures and properties relevant to my question. Use materials-search " +
+      "with the elements or exact formulas and sources I provide, preserve source records and CIF provenance, " +
+      "keep phases distinct, and write materials.json with actual returned artifacts and units. Do not infer " +
+      "synthesis or measured properties from database presence alone.",
   },
   {
-    id: "example-climate",
-    icon: <Globe2 size={17} strokeWidth={1.75} />,
+    id: "materials-research",
+    icon: <Layers3 size={17} strokeWidth={1.75} />,
     prompt:
-      "Analyze the real climate dataset at climate-trends/data/gistemp_global_means.csv " +
-      "(NASA GISTEMP v4 global land–ocean temperature anomalies in °C vs the 1951–1980 mean; " +
-      "the header is on line 2 and missing values are `***` — see climate-trends/README.md). " +
-      "Load the annual J-D series, quantify the warming rate (°C/decade) over the full record and " +
-      "over 1975–present, compare decadal means, save one publication-quality figure as " +
-      "climate-trends/warming_trend.png, and write climate-trends/report.md citing the dataset " +
-      "source — every number must come from the code you ran.",
-    prepare: async () => {
-      if (isTauri) await installExample("climate-trends");
-    },
+      "Coordinate a materials research workflow for my question. Search and assess relevant literature, " +
+      "retrieve or generate candidate structures, run only supported calculations on validated inputs, and " +
+      "produce an evidence-linked report. Keep database records, generated candidates, calculations and " +
+      "limitations separate; record actual artifacts and never fabricate a structure, run or source.",
   },
 ];
 
@@ -78,12 +72,12 @@ export function WorkflowStarters({
   // `starters.${id}.title` template, so each card's copy is looked up by id
   // from this literal-keyed map instead.
   const starterCopy: Record<string, { title: string; description: string }> = {
-    demo: { title: t("starters.demo.title"), description: t("starters.demo.description") },
-    analyze: { title: t("starters.analyze.title"), description: t("starters.analyze.description") },
-    audit: { title: t("starters.audit.title"), description: t("starters.audit.description") },
-    "example-climate": {
-      title: t("starters.example-climate.title"),
-      description: t("starters.example-climate.description"),
+    structure: { title: t("starters.structure.title"), description: t("starters.structure.description") },
+    literature: { title: t("starters.literature.title"), description: t("starters.literature.description") },
+    database: { title: t("starters.database.title"), description: t("starters.database.description") },
+    "materials-research": {
+      title: t("starters.materials-research.title"),
+      description: t("starters.materials-research.description"),
     },
   };
   return (

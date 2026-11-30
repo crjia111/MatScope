@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="480" viewBox="0 0 1600 480" role="img" aria-labelledby="title desc">
-  <title id="title">SciMesh</title>
+  <title id="title">MatScope</title>
   <desc id="desc">Local-first, model-agnostic multi-agent AI research workbench.</desc>
   <defs>
     <linearGradient id="background" x2="1" y2="1">
@@ -19,7 +19,7 @@
     <g fill="#122446"><circle cx="106" cy="56" r="7"/><circle cx="124" cy="81" r="7"/><circle cx="109" cy="116" r="7"/></g>
   </g>
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
-    <text x="310" y="225" fill="#f5f8ff" font-size="82" font-weight="650" letter-spacing="-2">SciMesh</text>
+    <text x="310" y="225" fill="#f5f8ff" font-size="82" font-weight="650" letter-spacing="-2">MatScope</text>
     <text x="315" y="280" fill="#bfcee6" font-size="27">Your AI research workbench</text>
     <text x="315" y="326" fill="#91a8ce" font-size="20">Local-first. Model-agnostic. Multi-agent.</text>
   </g>

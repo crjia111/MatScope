@@ -20,7 +20,7 @@ const { ComputerUseCard } = await import("./ComputerUseCard");
 const macOS = (over: Partial<ComputerUseStatus> = {}): ComputerUseStatus => ({
   available: false,
   platform: "macos",
-    helperAppPath: "/Applications/SciMesh.app/Contents/Resources/computer-use/x.app",
+    helperAppPath: "/Applications/MatScope.app/Contents/Resources/computer-use/x.app",
   accessibility: "not-granted",
   screenshots: "not-granted",
   reason: "Accessibility permission has not been granted to the helper",

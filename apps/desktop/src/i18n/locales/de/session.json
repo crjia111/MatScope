@@ -229,21 +229,21 @@
     "heading": "Was sollen wir untersuchen?",
     "subheading": "Beschreiben Sie Ihre Analyse unten — oder beginnen Sie mit einem dieser Vorschläge.",
     "subheadingNoCards": "Beschreiben Sie Ihre Analyse unten.",
-    "demo": {
-      "title": "Eine Demo-Analyse End-to-End ausführen",
-      "description": "Einen Datensatz simulieren, ein Modell anpassen und eine Abbildung sowie einen nachvollziehbaren Bericht erstellen."
+    "structure": {
+      "title": "Strukturen erzeugen und berechnen",
+      "description": "Begrenzte Kristallkandidaten erzeugen, CIF-Dateien prüfen und unterstützte Energie- oder Relaxationsberechnungen ausführen."
     },
-    "analyze": {
-      "title": "Meine Daten analysieren",
-      "description": "Weisen Sie den Agenten auf eine hinzugefügte Datei hin; erhalten Sie Abbildungen und einen Bericht zurück."
+    "literature": {
+      "title": "Literatur durchsuchen",
+      "description": "Arbeiten zur Forschungsfrage finden und einen quellenverknüpften Katalog speichern."
     },
-    "audit": {
-      "title": "Bericht auf Nachvollziehbarkeit prüfen",
-      "description": "Zitate, unbelegte Zahlen und die Übereinstimmung von Abbildung und Code prüfen."
+    "database": {
+      "title": "Materialdatenbanken abfragen",
+      "description": "Materialdatensätze und Strukturen abrufen und Quellen sowie CIF-Herkunft dokumentieren."
     },
-    "example-climate": {
-      "title": "Ein Beispiel erkunden: Klimatrends",
-      "description": "Echte NASA-GISTEMP-Daten — Trend, Dekadenvergleich, Abbildung und Bericht."
+    "materials-research": {
+      "title": "Materialforschung durchführen",
+      "description": "Literatur, Datenbanksuche, Kandidatenstrukturen, unterstützte Berechnungen und einen beleggestützten Bericht verbinden."
     },
     "error": {
       "setup": "Das Beispiel konnte nicht eingerichtet werden: {{message}}"

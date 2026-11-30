@@ -1,0 +1,7 @@
+{
+  "operations": {
+    "check-plan": {"script": "check_plan.py"},
+    "draft-template": {"script": "draft_template.py"}
+  },
+  "assets": {}
+}

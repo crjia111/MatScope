@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const TERMINAL_RUN_STATUSES = new Set(["complete", "failed", "cancelled", "recovery_required"]);
 
 export const WORKFLOW_ORCHESTRATION_SYSTEM = [
-  "You can assemble, validate, save, and run hybrid SciMesh workflows (deterministic `code`, `tool`, `http`, `template`, `if_else`, `loop`, `human_gate`, `subworkflow`, plus `llm` and `agent` nodes).",
+  "You can assemble, validate, save, and run hybrid MatScope workflows (deterministic `code`, `tool`, `http`, `template`, `if_else`, `loop`, `human_gate`, `subworkflow`, plus `llm` and `agent` nodes).",
   "Load the `workflow-composer` skill and call `workflow_list_capabilities` before designing multi-step pipelines; prefer deterministic nodes for scripts, APIs, formatting, and branching.",
 ].join("\n");
 
@@ -35,7 +35,7 @@ function readGatewayConnection(): GatewayConnection {
     }
   }
   if (!port || !token) {
-    throw new Error("SciMesh gateway is not listening yet; retry in a moment");
+    throw new Error("MatScope gateway is not listening yet; retry in a moment");
   }
   return { base: `http://127.0.0.1:${port}`, token };
 }
@@ -213,7 +213,7 @@ function normalizeNode(node: ComposeWorkflowNodeInput): Record<string, unknown> 
       return {
         ...base,
         kind: "tool",
-        serverId: String(node.serverId ?? "scimesh").trim(),
+        serverId: String(node.serverId ?? "matscope").trim(),
         toolName: String(node.toolName ?? "").trim(),
         arguments: node.arguments && typeof node.arguments === "object" ? node.arguments : {},
         outputContract: normalizeOutputContract(node),
@@ -429,7 +429,7 @@ export const workflowSaveTool = {
 export const workflowRunTool = {
   name: "workflow_run",
   description:
-    "Assemble a hybrid DAG workflow (deterministic code/tool/http/template/if_else/loop/human_gate/subworkflow + llm/agent nodes) and run it on the active SciMesh workflow engine. Asks user permission before starting, enforces host artifact receipts, and returns verified node outputs and handoffs.",
+    "Assemble a hybrid DAG workflow (deterministic code/tool/http/template/if_else/loop/human_gate/subworkflow + llm/agent nodes) and run it on the active MatScope workflow engine. Asks user permission before starting, enforces host artifact receipts, and returns verified node outputs and handoffs.",
   input: {
     type: "object",
     properties: {

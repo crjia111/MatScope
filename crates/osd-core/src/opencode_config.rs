@@ -123,6 +123,7 @@ fn browser_tools_key() -> String {
 /// the browser, OpenCode's "allow always" saves the rule for the project, so this
 /// is one prompt and not one per step.
 const COMPUTER_TOOL_KEY: &str = "computer";
+const SCIENCE_EXECUTION_KEY: &str = "science_execution";
 
 /// Every spelling of one dangerous token that has to prompt.
 ///
@@ -168,6 +169,7 @@ fn approve_permission() -> Value {
     let permission_map = permission.as_object_mut().unwrap();
     permission_map.insert(browser_tools_key(), json!("ask"));
     permission_map.insert(COMPUTER_TOOL_KEY.to_string(), json!("ask"));
+    permission_map.insert(SCIENCE_EXECUTION_KEY.to_string(), json!("ask"));
     permission
 }
 
@@ -255,6 +257,21 @@ pub fn migrate_browser_permission(existing: &str) -> Option<String> {
         return None;
     }
     permission.insert(key, json!("ask"));
+    serde_json::to_string_pretty(&root).ok()
+}
+
+/// Scientific jobs execute registered scripts without going through shell
+/// token matching. Give existing approve-mode installs the explicit job gate.
+pub fn migrate_science_permission(existing: &str) -> Option<String> {
+    if permission_mode_of(existing)? != MODE_APPROVE {
+        return None;
+    }
+    let mut root: Value = read_config(existing)?;
+    let permission = root.get_mut("permission")?.as_object_mut()?;
+    if permission.contains_key(SCIENCE_EXECUTION_KEY) {
+        return None;
+    }
+    permission.insert(SCIENCE_EXECUTION_KEY.to_string(), json!("ask"));
     serde_json::to_string_pretty(&root).ok()
 }
 
@@ -1541,6 +1558,21 @@ mod tests {
         // The key's presence still marks "user chose this", so startup never
         // re-seeds approve mode over it.
         assert_eq!(permission_mode_of(&out), Some(MODE_FULL));
+    }
+
+    #[test]
+    fn scientific_execution_is_gated_and_backfilled_without_overwriting_preferences() {
+        let approved = set_permission_mode("", MODE_APPROVE).unwrap();
+        let config: Value = serde_json::from_str(&approved).unwrap();
+        assert_eq!(config["permission"]["science_execution"], "ask");
+        let stale = r#"{"permission":{"bash":{"rm *":"ask"},"webfetch":"ask"}}"#;
+        let migrated = migrate_science_permission(stale).unwrap();
+        let config: Value = serde_json::from_str(&migrated).unwrap();
+        assert_eq!(config["permission"]["science_execution"], "ask");
+        assert!(migrate_science_permission(&migrated).is_none());
+        assert!(migrate_science_permission(r#"{"permission":{"bash":{"rm *":"ask"},"science_execution":"deny"}}"#).is_none());
+        assert!(migrate_science_permission(&set_permission_mode("", MODE_FULL).unwrap()).is_none());
+        assert!(migrate_science_permission("{}").is_none());
     }
 
     #[test]

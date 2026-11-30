@@ -1,4 +1,4 @@
-# SciMesh - Product Requirements
+# MatScope - Product Requirements
 
 > **Status (v0.1, 2026-07-02).** The runtime is **OpenCode**, bundled as an isolated
 > sidecar (one-click, auto-started, does not touch a user's own OpenCode). Built: the
@@ -8,7 +8,7 @@
 
 ## 1. Positioning
 
-**SciMesh** is an open-source multi-agent AI research workbench with macOS /
+**MatScope** is an open-source multi-agent AI research workbench with macOS /
 Windows installers, positioned as an **open-source alternative to Claude Science
 style products**.
 
@@ -52,7 +52,7 @@ offered as equals — installing one over the other registers the app twice.
 
 ### 2.2 Differentiation
 
-Versus ordinary AI paper tools, SciMesh is different because it is:
+Versus ordinary AI paper tools, MatScope is different because it is:
 
 1. A research workbench, not a chat box.
 2. A generator of traceable artifacts, not just text.
@@ -409,7 +409,7 @@ discussion. Shipped versions are kept here as the delivery record.
   history replay, the agent's own model / reasoning selectors, this app's MCP
   connectors and survival across an agent restart — all capability-gated on what
   each agent advertises. Southbound, external editors (Zed, JetBrains, Neovim,
-  …) spawn `acp-server.mjs` from inside the bundle and drive SciMesh in
+  …) spawn `acp-server.mjs` from inside the bundle and drive MatScope in
   ACP's dialect, reusing the shipped gateway and its token. Alongside it: a
   subagent opens into its own transcript (#105); a configured per-agent model
   actually runs the turn (#96); `resolve_artifact` moved off the UI thread,
@@ -492,7 +492,7 @@ complete example results; clear license; separate note for third-party skill lic
 
 ## 11. One-liner
 
-**SciMesh is an open-source multi-agent research workbench with macOS and
+**MatScope is an open-source multi-agent research workbench with macOS and
 Windows installers that uses OpenCode, MCP, scientific skills, and a reproducible
 artifact system to weave literature, code, figures, reports, and review into one
 local-first scientific workflow.**

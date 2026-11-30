@@ -1,8 +1,8 @@
 {
-  "name": "scimesh",
+  "name": "matscope",
   "version": "0.7.3",
   "private": true,
-  "description": "SciMesh — local-first, model-agnostic multi-agent AI research workbench for macOS, Windows and Linux.",
+  "description": "MatScope — local-first, model-agnostic multi-agent AI research workbench for macOS, Windows and Linux.",
   "license": "MIT",
   "scripts": {
     "brand:sync": "node scripts/sync-brand.mjs",
@@ -12,7 +12,7 @@
     "dev:web": "node scripts/dev/setup-dev.mjs && node scripts/dev/dev-web.mjs",
     "dev:ui": "pnpm --filter @ai4s/desktop dev",
     "build": "pnpm --filter @ai4s/desktop build",
-    "test": "node --test scripts/sync-brand.test.mjs && pnpm --filter @ai4s/desktop test",
+    "test": "node --test scripts/sync-brand.test.mjs scripts/dev/sidecars.test.mjs scripts/dev/science-skills.test.mjs && pnpm --filter @ai4s/desktop test",
     "typecheck": "pnpm --filter @ai4s/desktop typecheck",
     "lint": "pnpm brand:check && pnpm --filter @ai4s/desktop lint"
   },

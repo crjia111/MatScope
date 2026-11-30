@@ -1,4 +1,4 @@
-# SciMesh terminal integration (see terminal_env.rs). zsh reads its
+# MatScope terminal integration (see terminal_env.rs). zsh reads its
 # startup files from $ZDOTDIR, which points here so that .zshrc below runs
 # after the user's own. Everything else is the user's: their ZDOTDIR is put
 # back while their files run.

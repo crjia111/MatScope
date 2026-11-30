@@ -3584,7 +3584,7 @@ mod tests {
     #[test]
     fn explicit_tests_survive_reload_and_selected_configuration_changes_make_them_stale() {
         let root = std::env::temp_dir().join(format!(
-            "scimesh-model-test-observations-{}",
+            "matscope-model-test-observations-{}",
             crate::runtime::random_hex(12)
         ));
         let env = Env::new(
@@ -3697,7 +3697,7 @@ mod tests {
     #[test]
     fn workspace_and_draft_references_block_deletion_without_loading_a_worker() {
         let root = std::env::temp_dir().join(format!(
-            "scimesh-model-references-{}",
+            "matscope-model-references-{}",
             crate::runtime::random_hex(12)
         ));
         let env = Env::new(
@@ -3776,7 +3776,7 @@ mod tests {
         connection
             .execute("DELETE FROM workflow_drafts", [])
             .unwrap();
-        let mut run = json!({"schemaVersion":1,"engine":"scimesh-local","runId":"run-1","revisionId":"revision-1","title":"Research","goal":"Examine","status":"paused","control":"paused","limits":{"maxParallelNodes":2,"maxNodes":12,"maxAttempts":2,"maxAssignments":24},"assignmentsStarted":0,"nodes":[{"node":node,"status":"queued","binding":{"expertId":"materials-data","modelId":"lab/new","variant":null,"configurationFingerprint":"x","profileRevision":"x","runtimeVersion":"2.2.5"},"attempts":[]}],"sequence":1,"createdAt":1,"updatedAt":1});
+        let mut run = json!({"schemaVersion":1,"engine":"matscope-local","runId":"run-1","revisionId":"revision-1","title":"Research","goal":"Examine","status":"paused","control":"paused","limits":{"maxParallelNodes":2,"maxNodes":12,"maxAttempts":2,"maxAssignments":24},"assignmentsStarted":0,"nodes":[{"node":node,"status":"queued","binding":{"expertId":"materials-data","modelId":"lab/new","variant":null,"configurationFingerprint":"x","profileRevision":"x","runtimeVersion":"2.2.5"},"attempts":[]}],"sequence":1,"createdAt":1,"updatedAt":1});
         connection
             .execute(
                 "INSERT INTO workflow_runs VALUES('run-1',?1)",
@@ -3897,7 +3897,7 @@ mod tests {
     #[test]
     fn revision_conflicts_leave_files_unchanged_and_policy_survives_reload() {
         let root = std::env::temp_dir().join(format!(
-            "scimesh-model-settings-{}",
+            "matscope-model-settings-{}",
             crate::runtime::random_hex(12)
         ));
         let env = Env::new(
@@ -3964,7 +3964,7 @@ mod tests {
                     name: "波尔网关".into(),
                     npm: "@ai-sdk/openai-compatible".into(),
                     base_url: "http://127.0.0.1:3425/v1".into(),
-                    headers: Some(BTreeMap::from([("X-Title".into(), "SciMesh".into())])),
+                    headers: Some(BTreeMap::from([("X-Title".into(), "MatScope".into())])),
                     timeout: Some(30_000),
                     set_cache_key: Some(true),
                     env: Some(vec!["MAGPIE_KEY".into()]),
@@ -4040,7 +4040,7 @@ mod tests {
                     "options": {
                         "baseURL": "https://openrouter.ai/api/v1",
                         "headers": {
-                            "HTTP-Referer": "https://scimesh.local",
+                            "HTTP-Referer": "https://matscope.local",
                             "Authorization": "should-never-expose-in-snapshot"
                         },
                         "timeout": 45000,
@@ -4071,7 +4071,7 @@ mod tests {
         assert_eq!(p.definition.env.as_deref(), Some(&["OPENROUTER_API_KEY".into()][..]));
         // Authorization header must be redacted in snapshots while benign headers remain.
         let hdrs = p.definition.headers.as_ref().unwrap();
-        assert_eq!(hdrs.get("HTTP-Referer").map(String::as_str), Some("https://scimesh.local"));
+        assert_eq!(hdrs.get("HTTP-Referer").map(String::as_str), Some("https://matscope.local"));
         assert!(!hdrs.contains_key("Authorization"));
         assert_eq!(p.models[0].definition.toolcall, Some(true));
         assert_eq!(p.models[0].definition.cost.as_ref().and_then(|c| c.input), Some(0.55));
@@ -4191,7 +4191,7 @@ mod tests {
     #[test]
     fn shared_local_sync_defaults_to_enabled_and_tracks_default_model_updates() {
         let dir = std::env::temp_dir().join(format!(
-            "scimesh-sync-default-{}",
+            "matscope-sync-default-{}",
             crate::runtime::random_hex(6)
         ));
         let _ = std::fs::remove_dir_all(&dir);

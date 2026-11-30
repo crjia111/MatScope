@@ -229,21 +229,21 @@
     "heading": "¿Qué deberíamos investigar?",
     "subheading": "Describe tu análisis a continuación, o empieza con una de estas opciones.",
     "subheadingNoCards": "Describe tu análisis a continuación.",
-    "demo": {
-      "title": "Ejecutar un análisis de demostración de principio a fin",
-      "description": "Simula un conjunto de datos, ajusta un modelo y produce una figura y un informe trazable."
+    "structure": {
+      "title": "Generar y calcular estructuras",
+      "description": "Genera candidatos cristalinos acotados, valida archivos CIF y ejecuta cálculos compatibles."
     },
-    "analyze": {
-      "title": "Analizar mis datos",
-      "description": "Indica al agente un archivo que hayas añadido; obtén figuras y un informe."
+    "literature": {
+      "title": "Buscar en la literatura",
+      "description": "Encuentra artículos para tu pregunta de investigación y guarda un catálogo con fuentes."
     },
-    "audit": {
-      "title": "Auditar un informe para verificar su trazabilidad",
-      "description": "Comprueba citas, cifras sin fuente y la coherencia entre figuras y código."
+    "database": {
+      "title": "Consultar bases de datos de materiales",
+      "description": "Recupera registros y estructuras conservando las fuentes y la procedencia de los CIF."
     },
-    "example-climate": {
-      "title": "Explorar un ejemplo: tendencias climáticas",
-      "description": "Datos reales de NASA GISTEMP — tendencia, comparación decenal, figura e informe."
+    "materials-research": {
+      "title": "Realizar una investigación de materiales",
+      "description": "Conecta literatura, bases de datos, estructuras candidatas, cálculos compatibles e informes fundamentados."
     },
     "error": {
       "setup": "No se pudo configurar el ejemplo: {{message}}"

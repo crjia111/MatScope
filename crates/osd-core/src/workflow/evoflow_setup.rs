@@ -319,7 +319,7 @@ fn download(env: &Env, directory: &Path, target: &Path) -> Result<(), String> {
     let builder = reqwest::blocking::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(600))
-        .user_agent(format!("scimesh/{}", env.version()));
+        .user_agent(format!("matscope/{}", env.version()));
     let builder = match crate::runtime::sidecar_proxy(env) {
         Some(proxy) => {
             builder.proxy(reqwest::Proxy::all(proxy).map_err(|_| "The download proxy is invalid")?)
@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn status_reports_unavailable_sdk_without_installing_it() {
         let root = std::env::temp_dir().join(format!(
-            "scimesh-evoflow-status-{}",
+            "matscope-evoflow-status-{}",
             crate::runtime::random_hex(12)
         ));
         let env = Env::new(root.clone(), root.join("resources"), None, "test".into());

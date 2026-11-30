@@ -229,21 +229,21 @@
     "heading": "What should we look into?",
     "subheading": "Describe your analysis below — or start from one of these.",
     "subheadingNoCards": "Describe your analysis below.",
-    "demo": {
-      "title": "Run a demo analysis, end to end",
-      "description": "Simulate a dataset, fit a model, and produce a figure and a traceable report."
+    "structure": {
+      "title": "Generate and calculate structures",
+      "description": "Generate bounded crystal candidates, validate CIFs, and run supported energy or relaxation calculations."
     },
-    "analyze": {
-      "title": "Analyze my data",
-      "description": "Point the agent at a file you added; get figures and a report back."
+    "literature": {
+      "title": "Search the literature",
+      "description": "Find papers for your research question and save a source-linked catalog."
     },
-    "audit": {
-      "title": "Audit a report for traceability",
-      "description": "Check citations, unsourced numbers, and figure-versus-code consistency."
+    "database": {
+      "title": "Query materials databases",
+      "description": "Retrieve material records and structures while preserving sources and CIF provenance."
     },
-    "example-climate": {
-      "title": "Explore an example: climate trends",
-      "description": "Real NASA GISTEMP data — trend, decadal comparison, figure, and report."
+    "materials-research": {
+      "title": "Run a materials research workflow",
+      "description": "Connect literature, database discovery, candidate structures, supported calculations, and an evidence-linked report."
     },
     "error": {
       "setup": "Could not set up the example: {{message}}"

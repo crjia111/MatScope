@@ -16,7 +16,7 @@ const workflowHostBinary = process.env.OSD_WORKFLOW_HOST_BIN;
 if (!binary) throw new Error("Set OPENCODE_LIVE_BIN to the bundled OpenCode 2.2.5 executable.");
 assert.match(execFileSync(binary, ["--version"], { encoding: "utf8", windowsHide: true }).trim(), /^(?:opencode v)?2\.2\.5$/);
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-const root = await mkdtemp(join(tmpdir(), "scimesh-workflow-"));
+const root = await mkdtemp(join(tmpdir(), "matscope-workflow-"));
 assert.equal(dirname(root), resolve(tmpdir()));
 const workspace = join(root, "workspace");
 const profile = join(root, "profile");
@@ -43,13 +43,13 @@ const provider = createServer(async (request, response) => {
     const plannedNode = (id, expertId) => ({ kind: "agent", id, expertId, goal: "Inspect the requested evidence and return the structured handoff.", model: { kind: "inherit-expert" }, dependsOn: [], inputs: [], viewpoint: null, outputContract: { artifacts: [], requireEvidence: false } });
     const plannedDefinition = { schemaVersion: 1, title: "Generated temporary research workflow", goal: "Compare evidence using two configured native experts.", nodes: [plannedNode("generated-a", "materials-data"), plannedNode("generated-b", "data-analyst"), { kind: "template", id: "generated-join", dependsOn: ["generated-a", "generated-b"], template: "join" }], canvas: { positions: { "generated-a": { x: 20, y: 30 }, "generated-b": { x: 300, y: 30 }, "generated-join": { x: 150, y: 220 } } }, limits: { maxParallelNodes: 2, maxNodes: 12, maxAttempts: 2, maxAssignments: 24 } };
     const content = text.includes("SCIMESH_WORKFLOW_PLAN_V1") ? JSON.stringify(plannedDefinition) : assignmentId
-      ? JSON.stringify({ protocol: "scimesh.expert.result", schemaVersion: 1, assignmentId, status: "complete", summary: "Verified local execution", evidence: [], artifacts: [], limitations: [] })
+      ? JSON.stringify({ protocol: "matscope.expert.result", schemaVersion: 1, assignmentId, status: "complete", summary: "Verified local execution", evidence: [], artifacts: [], limitations: [] })
       : "READY";
     const approval = text.includes("approval-fixture") && body.tools?.length && !approvalSent;
     if(approval) approvalSent=true;
-    const validation = text.includes("explicit tool compatibility test") && body.tools?.some(tool => tool.function?.name === "scimesh_validation") && !body.messages.some(message => message.role === "tool");
+    const validation = text.includes("explicit tool compatibility test") && body.tools?.some(tool => tool.function?.name === "matscope_validation") && !body.messages.some(message => message.role === "tool");
     const toolName = body.tools?.some(tool => tool.function?.name === "shell") ? "shell" : "execute";
-    const call = validation ? { id: "call_validation_fixture", type: "function", function: { name: "scimesh_validation", arguments: "{}" } } : approval ? { id: "call_approval_fixture", type: "function", function: { name: toolName, arguments: JSON.stringify(toolName === "shell" ? {command:"echo scimesh-approval-fixture"} : {code:'return await tools.shell({command:"echo scimesh-approval-fixture"})'}) } } : null;
+    const call = validation ? { id: "call_validation_fixture", type: "function", function: { name: "matscope_validation", arguments: "{}" } } : approval ? { id: "call_approval_fixture", type: "function", function: { name: toolName, arguments: JSON.stringify(toolName === "shell" ? {command:"echo matscope-approval-fixture"} : {code:'return await tools.shell({command:"echo matscope-approval-fixture"})'}) } } : null;
     if (body.stream) {
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
       for (const chunk of [
@@ -367,7 +367,7 @@ async function verifyWorkflowHost() {
       const calls = requests.slice(before);
       assert.ok(calls.length > 0);
       assert.ok(calls.every(body => (body.max_tokens ?? body.max_completion_tokens) === (testType === "tools" ? 128 : 16)));
-      assert.ok(calls.every(body => testType === "tools" ? body.tools?.length === 1 && body.tools[0].function?.name === "scimesh_validation" : !body.tools?.length));
+      assert.ok(calls.every(body => testType === "tools" ? body.tools?.length === 1 && body.tools[0].function?.name === "matscope_validation" : !body.tools?.length));
       if (testType === "tools") assert.ok(calls.some(body => body.messages.some(message => message.role === "tool" && JSON.stringify(message.content).includes("SCIMESH_VALIDATION_READY"))));
     }
     const settingsURL = `http://127.0.0.1:${gatewayPort}/v1/model-settings`;
@@ -412,7 +412,7 @@ try {
   const probe = agents.find((agent) => agent.id === "model-validation");
   assert.equal(probe.hidden, true);
   assert.ok(probe.permissions.some((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "deny"));
-  const assignment = await turn("materials-data", "Return a scimesh.expert.result JSON for assignment workflow-assignment-fixture.");
+  const assignment = await turn("materials-data", "Return a matscope.expert.result JSON for assignment workflow-assignment-fixture.");
   const assistant = assignment.messages.findLast((message) => message.type === "assistant");
   const result = JSON.parse(assistant.content.filter((part) => part.type === "text").map((part) => part.text).join("\n"));
   assert.equal(result.assignmentId, "workflow-assignment-fixture");

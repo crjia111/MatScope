@@ -1,4 +1,4 @@
-// Stable domain types for SciMesh.
+// Stable domain types for MatScope.
 export { BRAND_NAME } from "./brand";
 // Imported by the desktop app now, and by the SDK / runtime in later slices.
 
@@ -485,7 +485,7 @@ export interface ProvenanceEnv {
   python?: string;
   /** OS and architecture, e.g. "macos-aarch64". */
   platform: string;
-  /** SciMesh app version that recorded it. */
+  /** MatScope app version that recorded it. */
   app: string;
   /** Installed Python packages (pip freeze), content-addressed to a lockfile. */
   packages?: PackageSnapshot;

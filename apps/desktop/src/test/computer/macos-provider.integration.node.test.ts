@@ -22,7 +22,7 @@ const providerDir = join(
 )
 const helper = join(
   providerDir,
-  'SciMesh Computer Use.app/Contents/MacOS/osd-computer-use-macos'
+  'MatScope Computer Use.app/Contents/MacOS/osd-computer-use-macos'
 )
 const staged = process.platform === 'darwin' && existsSync(helper)
 

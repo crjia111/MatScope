@@ -45,7 +45,7 @@ import { getHttpMethodStyle, getWorkflowNodeVisual } from "./nodeVisuals";
 import "@xyflow/react/dist/style.css";
 import "./workflowCanvas.css";
 
-export const WORKFLOW_PALETTE_TYPE = "application/x-scimesh-workflow";
+export const WORKFLOW_PALETTE_TYPE = "application/x-matscope-workflow";
 export type WorkflowPaletteNodeKind =
   | "agent"
   | "llm"

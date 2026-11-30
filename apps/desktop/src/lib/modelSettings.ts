@@ -2,7 +2,7 @@ import { ModelSettingsClient, type ModelTestType, type ProviderInfo } from "@ai4
 import { isTauri } from "./tauri";
 import { gatewayOrigin, gatewayToken, isGatewayWeb, signedInAccount } from "./webMode";
 
-export const MODEL_SETTINGS_CHANGED = "scimesh:model-settings-changed";
+export const MODEL_SETTINGS_CHANGED = "matscope:model-settings-changed";
 
 export function emitModelSettingsChanged(): void {
   if (typeof window !== "undefined") {

@@ -1,12 +1,12 @@
-# SciMesh vs OpenScience: two open-source Claude Science alternatives
+# MatScope vs OpenScience: two open-source Claude Science alternatives
 
-SciMesh and Synthetic Sciences OpenScience are both open-source
+MatScope and Synthetic Sciences OpenScience are both open-source
 AI-for-science workbenches. The names are similar, but the product focus is
 different enough that researchers can choose by workflow.
 
 ## Short version
 
-- **Choose SciMesh** if you want a local-first multi-agent desktop app for macOS,
+- **Choose MatScope** if you want a local-first multi-agent desktop app for macOS,
   Windows, and Linux, with local files, notebook-style work, artifact provenance, and
   reproducible run records.
 - **Choose Synthetic Sciences OpenScience** if you want a browser workspace and a
@@ -15,7 +15,7 @@ different enough that researchers can choose by workflow.
 
 ## Comparison
 
-| Dimension | SciMesh | Synthetic Sciences OpenScience |
+| Dimension | MatScope | Synthetic Sciences OpenScience |
 | --- | --- | --- |
 | Positioning | Local-first desktop research workbench | Browser workspace / research-agent workflow |
 | Primary surface | macOS, Windows, and Linux desktop app | Browser workspace and `openscience` CLI |
@@ -29,11 +29,11 @@ different enough that researchers can choose by workflow.
 
 This is a neutral comparison, not an endorsement or criticism of either project.
 Both projects are independent and open source. The practical difference is product
-surface: SciMesh emphasizes a desktop, local-first workflow; Synthetic
+surface: MatScope emphasizes a desktop, local-first workflow; Synthetic
 Sciences OpenScience emphasizes a browser workspace and CLI-driven research loop.
 
 ## Sources
 
-- SciMesh GitHub: <https://github.com/Jack-Liu0227/SciMesh>
+- MatScope GitHub: <https://github.com/Jack-Liu0227/MatScope>
 - Synthetic Sciences OpenScience GitHub: <https://github.com/synthetic-sciences/openscience>
 - Synthetic Sciences OpenScience docs repository: <https://github.com/synthetic-sciences/docs>

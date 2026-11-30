@@ -1,6 +1,6 @@
 """Repaint the old product name in the showcase screenshots with the current brand.
 
-The screenshots under docs/assets were captured before the SciMesh rename and
+The screenshots under docs/assets were captured before the MatScope rename and
 still read "Open Science" in the sidebar brand row. This script replaces just
 that text run and leaves every other pixel untouched.
 
@@ -27,7 +27,7 @@ ASSETS = ROOT / "docs" / "assets"
 BUILD = ROOT / ".tmp-retouch"
 
 OLD = "Open Science"
-NEW = "SciMesh"
+NEW = "MatScope"
 
 # The brand row in a 1600x1000 screenshot. The name itself occupies
 # columns 49..164 and rows 60..77.

@@ -24,12 +24,12 @@ const foldAll = (events: OpenCodeEvent[], from: FoldState = empty): FoldState =>
 
 describe("tidyToolTitle", () => {
   it("shows workspace files by their relative path", () => {
-    expect(tidyToolTitle("/Users/asq/Documents/SciMesh/demo/analyze.py")).toBe("demo/analyze.py");
-    expect(tidyToolTitle("mkdir -p /Users/asq/Documents/SciMesh/demo_analysis")).toBe(
+    expect(tidyToolTitle("/Users/asq/Documents/MatScope/demo/analyze.py")).toBe("demo/analyze.py");
+    expect(tidyToolTitle("mkdir -p /Users/asq/Documents/MatScope/demo_analysis")).toBe(
       "mkdir -p demo_analysis",
     );
     // OpenCode's write-tool titles drop the leading slash — must still relativize.
-    expect(tidyToolTitle("Users/asq/Documents/SciMesh/demo_analysis/analyze.py")).toBe(
+    expect(tidyToolTitle("Users/asq/Documents/MatScope/demo_analysis/analyze.py")).toBe(
       "demo_analysis/analyze.py",
     );
     expect(tidyToolTitle("/Users/asq/Documents/OpenScience/demo/legacy.py")).toBe("demo/legacy.py");

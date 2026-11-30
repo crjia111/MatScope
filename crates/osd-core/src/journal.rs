@@ -209,7 +209,7 @@ fn client() -> Result<Client, JournalError> {
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(10))
-        .user_agent("SciMesh/journal")
+        .user_agent("MatScope/journal")
         .build()
         .map_err(|_| error(JournalErrorCode::Unavailable))
 }

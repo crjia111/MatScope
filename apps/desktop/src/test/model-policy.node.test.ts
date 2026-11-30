@@ -10,7 +10,7 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 async function configuration() {
-  const directory = await mkdtemp(join(tmpdir(), "scimesh-model-policy-"));
+  const directory = await mkdtemp(join(tmpdir(), "matscope-model-policy-"));
   directories.push(directory);
   return directory;
 }
@@ -31,9 +31,9 @@ it("removes all probe tools and bounds inference output without affecting expert
   expect(probe.tools).toEqual({});
   expect(probe.options.maxTokens).toBe(512);
   const toolProbe = context("model-tool-validation");
-  toolProbe.tools.scimesh_validation = {};
+  toolProbe.tools.matscope_validation = {};
   await enforceModelPolicy(toolProbe, undefined);
-  expect(Object.keys(toolProbe.tools)).toEqual(["scimesh_validation"]);
+  expect(Object.keys(toolProbe.tools)).toEqual(["matscope_validation"]);
   expect(toolProbe.options.maxTokens).toBe(1024);
   await enforceModelPolicy(toolProbe, undefined);
   await enforceModelPolicy(toolProbe, undefined);

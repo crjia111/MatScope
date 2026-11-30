@@ -1,0 +1,25 @@
+{
+  "operations": {
+    "generate-crystals": {
+      "script": "generate_crystals.py",
+      "profile": "crystal",
+      "resource": "crystal"
+    },
+    "setup-models": {
+      "script": "setup_models.py"
+    },
+    "validate-cif": {
+      "script": "validate_cif.py",
+      "profile": "materials"
+    }
+  },
+  "assets": {
+    "crystal": [
+      {
+        "name": "ckpt.pt",
+        "license": "CC BY 4.0",
+        "member_sha256": "eeaa5ccb6597da856dfd5007bccea83d40f3bfad10c8837931307fd70a9a0163"
+      }
+    ]
+  }
+}

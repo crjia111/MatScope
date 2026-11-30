@@ -91,7 +91,7 @@ describe("the ACP agent process an editor spawns", () => {
     });
     client.onEvent((e) => events.push(e));
     await client.connect();
-    expect(client.displayName).toBe("SciMesh");
+    expect(client.displayName).toBe("MatScope");
 
     const sessionId = await client.createSession();
     expect(sessionId).toBe("ses_gw");

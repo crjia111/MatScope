@@ -249,7 +249,7 @@ fn download(env: &Env) -> Result<String, CatalogError> {
     };
     let proxy = crate::runtime::sidecar_proxy(env);
     let mut builder = reqwest::blocking::Client::builder()
-        .user_agent(format!("scimesh/{}", env.version()))
+        .user_agent(format!("matscope/{}", env.version()))
         .timeout(TIMEOUT);
     builder = match &proxy {
         Some(url) => builder.proxy(

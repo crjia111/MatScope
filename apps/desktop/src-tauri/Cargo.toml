@@ -1,8 +1,8 @@
 [package]
 name = "researchmesh"
 version.workspace = true
-description = "SciMesh"
-authors = ["SciMesh contributors"]
+description = "MatScope"
+authors = ["MatScope contributors"]
 edition.workspace = true
 
 [lib]

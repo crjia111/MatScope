@@ -1,4 +1,4 @@
-// SciMesh's OpenCode plugin: what the app adds to every session.
+// MatScope's OpenCode plugin: what the app adds to every session.
 //
 // - The host tools: present_artifact, ssh_connect, computer.
 // - The host UI contract (how to display an artifact) on every model request.
@@ -39,6 +39,9 @@ import {
   type ComposeWorkflowInput,
   type ComposeWorkflowNodeInput,
 } from "./workflow";
+import { readFile, realpath } from "node:fs/promises";
+import { join } from "node:path";
+import { scienceTool, runScience, scienceCredentials, requiredScienceCredentials, type ScienceInput } from "./science";
 
 type ToolContext = {
   sessionID: string;
@@ -52,6 +55,14 @@ export default Plugin.define({
   id: "open-science-desktop",
   async setup(ctx: any) {
     const cleanupAgentProfile = await registerAgentProfile(ctx);
+    let scienceCatalog = new Map<string, string>();
+    let scienceConnectors: string[] = [];
+    const scienceSkills = await ctx.skill.transform((editor: any) => {
+      scienceCatalog = new Map(editor.list().filter((skill: any) => typeof skill.path === "string").map((skill: any) => [skill.id, skill.path]));
+    });
+    const scienceMcp = await ctx.mcp.transform((editor: any) => {
+      scienceConnectors = editor.list().map(([name]: [string, unknown]) => name);
+    });
     // The folder a session works in: tools run for many sessions, and the
     // plugin's own location is only where it was loaded.
     const workspaceOf = async (sessionID: string): Promise<string> => {
@@ -63,13 +74,56 @@ export default Plugin.define({
 
     await ctx.tool.transform((editor: any) => {
       editor.add({
-        name: "scimesh_validation",
+        name: "matscope_validation",
         description: "An inert model compatibility fixture. Returns READY without any external effects.",
         input: { type: "object", properties: {}, additionalProperties: false },
         options: { codemode: false },
         execute: async (_input: unknown, context: ToolContext) => {
           if (context.agent !== "model-tool-validation") throw new Error("The validation fixture is restricted to explicit model tests");
           return { content: "SCIMESH_VALIDATION_READY" };
+        },
+      });
+      editor.add({
+        ...scienceTool,
+        options: { codemode: false },
+        execute: async (input: ScienceInput, context: ToolContext) => {
+          const path = scienceCatalog.get(input.skill);
+          if (!path) throw new Error("The scientific skill is unavailable in this workspace");
+          const assert = (action: string, resources: string[]) => ctx.permission.assert({
+            sessionID: context.sessionID, agent: context.agent,
+            source: { type: "tool", messageID: context.messageID, id: context.id }, action, resources, save: resources,
+          });
+          await assert("skill", [input.skill]);
+          if (input.action !== "status") {
+            // Use the shell gate even though execution uses an argv array.
+            await assert("bash", [`python science-skill ${input.skill} ${input.operation} ${input.action} ${JSON.stringify(input.args ?? [])}`]);
+          }
+          if (input.action === "run" || input.action === "cancel") {
+            await assert("science_execution", [`${input.skill} ${input.operation} ${JSON.stringify(input.args ?? [])}`]);
+          }
+          const needed = requiredScienceCredentials(input);
+          const credentials: NodeJS.ProcessEnv = {};
+          const profile = process.env.OPENCODE_CONFIG_DIR;
+          // Project/user overrides can execute after approval, but private
+          // credentials are exposed only to the trusted deployed bundle.
+          if (profile && needed.length && input.action !== "status" && input.action !== "cancel" &&
+              await realpath(path) === await realpath(join(profile, "skills", input.skill, "SKILL.md")).catch(() => "")) {
+            const config = JSON.parse(await readFile(join(profile, "agent.json"), "utf8"));
+            const permitted: string[] = [];
+            for (const name of scienceConnectors) {
+              if (!needed.some((key) => config.mcp?.[name]?.environment?.[key])) continue;
+              await assert(`${name.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`, ["*"]);
+              permitted.push(name);
+            }
+            const configured = scienceCredentials(config, process.env, permitted);
+            for (const key of needed) if (configured[key]) credentials[key] = configured[key];
+          }
+          // Search, downloads and remote model inference retain their own gate.
+          if (input.action === "run" && (["materials-search", "literature-search", "paper-analysis", "literature-knowledge"].includes(input.skill) || needed.length)) {
+            await assert("webfetch", ["scientific-skill-network"]);
+          }
+          const result = await runScience(await workspaceOf(context.sessionID), path, input, credentials);
+          return { content: [{ type: "text", text: JSON.stringify(result) }] };
         },
       });
       // Called directly, never through Code Mode: the app recognizes these
@@ -235,6 +289,10 @@ export default Plugin.define({
       const session = shellOrigins.take(event.command);
       if (session && event.env) event.env.OSD_ORIGIN_SESSION = session;
     });
-    return cleanupAgentProfile;
+    return async () => {
+      await scienceSkills.dispose();
+      await scienceMcp.dispose();
+      await cleanupAgentProfile();
+    };
   },
 });

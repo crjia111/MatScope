@@ -1,8 +1,8 @@
 #!/bin/sh
-# Install SciMesh on Linux for the current user — no root, no
+# Install MatScope on Linux for the current user — no root, no
 # package manager, nothing outside $HOME.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Jack-Liu0227/SciMesh/master/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Jack-Liu0227/MatScope/master/scripts/install.sh | sh
 #   curl -fsSL …/install.sh | sh -s -- --desktop     the desktop app as well
 #   curl -fsSL …/install.sh | sh -s -- --uninstall
 #
@@ -23,7 +23,7 @@
 #              OSD_DOWNLOAD_BASE overrides the release download URL (a mirror).
 set -eu
 
-REPO="Jack-Liu0227/SciMesh"
+REPO="Jack-Liu0227/MatScope"
 # Shared with the desktop app's own wrapper (cli_shim.rs), so whichever wrote
 # `osd` last, the other recognizes it as ours and may replace it.
 SIGNATURE="ResearchMesh Desktop CLI wrapper" # brand:keep
@@ -63,7 +63,7 @@ if [ "$mode" = uninstall ]; then
   remove_ours "$BIN/open-science"
   remove_ours "$DESKTOP_ENTRY"
   remove_ours "$LEGACY_DESKTOP_ENTRY"
-  say "Removed SciMesh from $PREFIX."
+  say "Removed MatScope from $PREFIX."
   say "Your workspace and settings were left in place."
   exit 0
 fi
@@ -90,7 +90,7 @@ version="${version#v}"
 base="${OSD_DOWNLOAD_BASE:-https://github.com/$REPO/releases/download/v$version}"
 
 if [ "$mode" = desktop ]; then
-  archive="scimesh-$version-$target.tar.gz"
+  archive="matscope-$version-$target.tar.gz"
 else
   archive="osd-$version-$target.tar.gz"
 fi
@@ -143,7 +143,7 @@ write_wrapper() {
 # $SIGNATURE. A wrapper, not a symlink: osd finds its sidecars and
 # bundled resources next to the real executable.
 if [ ! -x "$binary" ]; then
-	echo "SciMesh is no longer installed; removing this leftover command." >&2
+	echo "MatScope is no longer installed; removing this leftover command." >&2
 	rm -f -- "\$0"
 	exit 127
 fi
@@ -166,8 +166,8 @@ if [ "$mode" = desktop ]; then
 [Desktop Entry]
 # $SIGNATURE
 Type=Application
-Name=SciMesh
-Comment=SciMesh
+Name=MatScope
+Comment=MatScope
 Exec="$app_bin"
 Icon=$dest/usr/share/icons/hicolor/128x128/apps/researchmesh.png
 StartupWMClass=researchmesh
@@ -177,7 +177,7 @@ EOF
 fi
 
 say ""
-say "Installed SciMesh $version ($mode) in $dest"
+say "Installed MatScope $version ($mode) in $dest"
 case ":$PATH:" in
   *":$BIN:"*) ;;
   *) say "Add $BIN to your PATH:  export PATH=\"$BIN:\$PATH\"" ;;

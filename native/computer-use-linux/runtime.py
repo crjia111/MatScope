@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SciMesh Linux computer-use bridge.
+"""MatScope Linux computer-use bridge.
 
 The host owns the public API. This process is intentionally a small
 AT-SPI adapter: read one JSON operation file, execute it in the user's desktop

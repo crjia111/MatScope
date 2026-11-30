@@ -1,8 +1,8 @@
-"""AstaBench solver adapter for the SciMesh agent harness.
+"""AstaBench solver adapter for the MatScope agent harness.
 
 This baseline intentionally uses InspectAI's model and tool loop so AstaBench can
 record model usage and execute its task-provided tools. It loads the canonical
-SciMesh agent policy from the target repository at runtime.
+MatScope agent policy from the target repository at runtime.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def load_open_science_policy(target_repo: Path | None = None) -> str:
     root = target_repo or Path(os.environ.get("OPEN_SCIENCE_REPO", DEFAULT_TARGET_REPO))
     path = root / HARNESS_POLICY
     if not path.is_file():
-        raise FileNotFoundError(f"SciMesh harness policy not found: {path}")
+        raise FileNotFoundError(f"MatScope harness policy not found: {path}")
     return path.read_text(encoding="utf-8")
 
 
@@ -33,7 +33,7 @@ def open_science_agent(
     token_limit: int = 120_000,
     max_tool_output: int = 32_768,
 ) -> Solver:
-    """Run the SciMesh harness as an InspectAI-compatible research agent."""
+    """Run the MatScope harness as an InspectAI-compatible research agent."""
 
     policy = load_open_science_policy()
     benchmark_rules = """

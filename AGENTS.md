@@ -1,6 +1,6 @@
-# SciMesh
+# MatScope
 
-Brand name: **SciMesh** — "Local-first, model-agnostic multi-agent AI
+Brand name: **MatScope** — "Local-first, model-agnostic multi-agent AI
 research workbench for macOS, Windows & Linux." Formerly Open Science Desktop. Bundle
 identifier stays `com.ai4s.workbench` and internal `@ai4s/*` package names are unchanged.
 

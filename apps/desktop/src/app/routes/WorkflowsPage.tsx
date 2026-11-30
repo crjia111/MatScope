@@ -409,7 +409,7 @@ function WorkflowWorkbench({ client, storageKey, workspace, workspacePicker }: {
       case "code":
         return { kind: "code", id, dependsOn: [], language: "python", script: "import json, os\nwith open(os.environ['SCIMESH_OUTPUT_JSON'], 'w') as f:\n    json.dump({'ok': True}, f)\n", inputs: [], outputContract: { artifacts: [], requireEvidence: false } };
       case "tool":
-        return { kind: "tool", id, dependsOn: [], serverId: "scimesh", toolName: "list_files", arguments: { path: "." }, outputContract: { artifacts: [], requireEvidence: false } };
+        return { kind: "tool", id, dependsOn: [], serverId: "matscope", toolName: "list_files", arguments: { path: "." }, outputContract: { artifacts: [], requireEvidence: false } };
       case "http":
         return { kind: "http", id, dependsOn: [], method: "GET", url: "https://", outputContract: { artifacts: [], requireEvidence: false } };
       case "join":

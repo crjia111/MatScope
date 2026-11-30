@@ -229,21 +229,21 @@
     "heading": "Que devrions-nous explorer ?",
     "subheading": "Décrivez votre analyse ci-dessous — ou partez de l'un de ces exemples.",
     "subheadingNoCards": "Décrivez votre analyse ci-dessous.",
-    "demo": {
-      "title": "Exécuter une analyse de démonstration, de bout en bout",
-      "description": "Simuler un jeu de données, ajuster un modèle, et produire une figure et un rapport traçable."
+    "structure": {
+      "title": "Générer et calculer des structures",
+      "description": "Générer des candidats cristallins en nombre limité, valider les fichiers CIF et lancer les calculs pris en charge."
     },
-    "analyze": {
-      "title": "Analyser mes données",
-      "description": "Indiquez à l'agent un fichier que vous avez ajouté ; obtenez des figures et un rapport en retour."
+    "literature": {
+      "title": "Rechercher dans la littérature",
+      "description": "Trouver des articles liés à votre question et enregistrer un catalogue avec ses sources."
     },
-    "audit": {
-      "title": "Auditer un rapport pour sa traçabilité",
-      "description": "Vérifier les citations, les chiffres non sourcés et la cohérence entre figures et code."
+    "database": {
+      "title": "Interroger les bases de données de matériaux",
+      "description": "Récupérer des fiches et des structures en conservant les sources et la provenance des fichiers CIF."
     },
-    "example-climate": {
-      "title": "Explorer un exemple : tendances climatiques",
-      "description": "Données réelles NASA GISTEMP — tendance, comparaison décennale, figure et rapport."
+    "materials-research": {
+      "title": "Mener une recherche sur les matériaux",
+      "description": "Relier littérature, bases de données, structures candidates, calculs disponibles et rapport étayé."
     },
     "error": {
       "setup": "Impossible de configurer l'exemple : {{message}}"

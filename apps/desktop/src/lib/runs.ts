@@ -150,6 +150,15 @@ export function looksLikeExecution(command: string): boolean {
  * no command, or a read-only/housekeeping command).
  */
 export function runInputFromEvent(event: ToolUpdatedEvent): RunInput | null {
+  if (event.tool === "run_science_skill" && event.status === "success" && event.output) {
+    try {
+      const result = JSON.parse(event.output);
+      if (!["succeeded", "failed", "cancelled"].includes(result.status) || !result.execution || typeof result.command !== "string") return null;
+      return { command: result.command, log: event.output,
+        startedAt: result.execution.started_at ?? result.started_at, endedAt: result.execution.ended_at,
+        status: result.status === "succeeded" ? "ok" : "failed", surface: "local" };
+    } catch { return null; }
+  }
   if ((event.tool ?? "").toLowerCase() !== "bash") return null;
   if (event.status !== "success" && event.status !== "failed") return null;
   const command = typeof event.input?.command === "string" ? event.input.command.trim() : "";
@@ -179,6 +188,13 @@ export function reproduceRunPrompt(r: RunRecord): string {
   const env = r.env;
   const hw = env?.hardware;
   const parts: string[] = [];
+  // RunRecord stores a log hash, not inline output. Scientific jobs record the
+  // host's quoted runtime.py argv, which survives persistence on every platform.
+  const scientific = /[\\/]runtime\.py['"]?\s+['"]?run['"]?\s+['"]?([a-z][a-z-]*)/.exec(r.command);
+  if (scientific) {
+    const log = r.logHash ? ` Read the recorded arguments from .openscience/logs/${r.logHash}.txt.` : "";
+    parts.push(`This is a tracked scientific-skill job (${scientific[1]}). Reproduce it through run_science_skill with the recorded operation arguments and a new taskId, so workspace checks, pinned assets, configured credentials and approvals remain enforced.${log}`);
+  }
   if (env) {
     const bits = [
       env.python && `Python ${env.python}`,

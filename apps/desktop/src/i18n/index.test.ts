@@ -17,10 +17,10 @@ describe("i18n instance", () => {
     "%s interpolates the product name without hiding caller variables",
     (lng) => {
       const subtitle = i18n.t("nav:projects.importSubtitle", { lng, name: "Test project" });
-      expect(subtitle).toContain("SciMesh");
+      expect(subtitle).toContain("MatScope");
       expect(subtitle).toContain("Test project");
       expect(subtitle).not.toContain("{{");
-      expect(i18n.t("settings:computer.accessibilityHint", { lng })).toContain("SciMesh Computer Use");
+      expect(i18n.t("settings:computer.accessibilityHint", { lng })).toContain("MatScope Computer Use");
     },
   );
 

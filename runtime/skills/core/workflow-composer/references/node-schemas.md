@@ -1,4 +1,4 @@
-# SciMesh Workflow Node Schemas (schemaVersion: 2)
+# MatScope Workflow Node Schemas (schemaVersion: 2)
 
 Top-level `Definition` contract:
 ```json
@@ -37,7 +37,7 @@ Attach to any downstream node (must also include `sourceNode` in `dependsOn`):
 3. `code`:
    `{ "kind": "code", "id": "clean", "dependsOn": [], "language": "python", "script": "import json, os\nwith open(os.environ['SCIMESH_OUTPUT_JSON'], 'w') as f: json.dump({'ok': True}, f)", "outputContract": { "artifacts": [], "requireEvidence": false } }`
 4. `tool`:
-   `{ "kind": "tool", "id": "ls", "dependsOn": [], "serverId": "scimesh", "toolName": "list_files", "arguments": { "path": "." } }`
+   `{ "kind": "tool", "id": "ls", "dependsOn": [], "serverId": "matscope", "toolName": "list_files", "arguments": { "path": "." } }`
 5. `http`:
    `{ "kind": "http", "id": "api", "dependsOn": [], "method": "GET", "url": "https://api.crossref.org/works?query={{#inputs.query#}}", "extractJsonPath": "message.items" }`
 6. `template`:

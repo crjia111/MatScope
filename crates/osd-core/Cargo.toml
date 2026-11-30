@@ -1,6 +1,6 @@
 [package]
 name = "osd-core"
-description = "SciMesh — the server core: workspace, OpenCode sidecar, and gateway. No GUI, no Tauri."
+description = "MatScope — the server core: workspace, OpenCode sidecar, and gateway. No GUI, no Tauri."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

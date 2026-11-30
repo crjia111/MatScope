@@ -278,7 +278,7 @@ export function LoopBodyEditor({
                 kind: "tool",
                 id,
                 dependsOn: dep,
-                serverId: "scimesh",
+                serverId: "matscope",
                 toolName: "list_files",
                 arguments: { path: "." },
                 outputContract: { artifacts: [], requireEvidence: false },

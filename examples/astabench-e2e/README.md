@@ -1,6 +1,6 @@
-# AstaBench End-to-End Discovery Adapter for SciMesh (OSD)
+# AstaBench End-to-End Discovery Adapter for MatScope (OSD)
 
-This directory contains the Inspect AI solver adapter and frozen-harness configuration used to evaluate SciMesh (`OSD`) on the AstaBench End-to-End Discovery benchmark (`e2e_discovery_test` and `e2e_discovery_hard_test`), released under the repository's MIT License.
+This directory contains the Inspect AI solver adapter and frozen-harness configuration used to evaluate MatScope (`OSD`) on the AstaBench End-to-End Discovery benchmark (`e2e_discovery_test` and `e2e_discovery_hard_test`), released under the repository's MIT License.
 
 ## Contents
 

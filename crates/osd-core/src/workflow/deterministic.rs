@@ -46,7 +46,7 @@ pub fn continue_on_error_outcome(
 ) -> (Handoff, Value, Vec<ArtifactReceipt>) {
     let trimmed = error.chars().take(4000).collect::<String>();
     let handoff = Handoff {
-        protocol: "scimesh.expert.result".into(),
+        protocol: "matscope.expert.result".into(),
         schema_version: 1,
         assignment_id: attempt_id.to_string(),
         status: HandoffStatus::Complete,
@@ -206,7 +206,7 @@ pub fn execute_inline(
             let rendered = expr::render_template(src, ctx)?;
             let summary = truncate_summary(&rendered);
             let handoff = Handoff {
-                protocol: "scimesh.expert.result".into(),
+                protocol: "matscope.expert.result".into(),
                 schema_version: 1,
                 assignment_id: attempt_id.to_string(),
                 status: HandoffStatus::Complete,
@@ -236,7 +236,7 @@ pub fn execute_inline(
                 &serde_json::to_string_pretty(&extracted).unwrap_or_else(|_| "null".into()),
             );
             let handoff = Handoff {
-                protocol: "scimesh.expert.result".into(),
+                protocol: "matscope.expert.result".into(),
                 schema_version: 1,
                 assignment_id: attempt_id.to_string(),
                 status: HandoffStatus::Complete,
@@ -262,7 +262,7 @@ pub fn execute_inline(
                 }
             }
             let handoff = Handoff {
-                protocol: "scimesh.expert.result".into(),
+                protocol: "matscope.expert.result".into(),
                 schema_version: 1,
                 assignment_id: attempt_id.to_string(),
                 status: HandoffStatus::Complete,
@@ -561,7 +561,7 @@ fn execute_code(
         stdout
     };
     let handoff = Handoff {
-        protocol: "scimesh.expert.result".into(),
+        protocol: "matscope.expert.result".into(),
         schema_version: 1,
         assignment_id: attempt_id.to_string(),
         status: HandoffStatus::Complete,
@@ -690,7 +690,7 @@ fn execute_http(
         &serde_json::to_string_pretty(&outputs).unwrap_or_else(|_| "HTTP complete".into()),
     );
     let handoff = Handoff {
-        protocol: "scimesh.expert.result".into(),
+        protocol: "matscope.expert.result".into(),
         schema_version: 1,
         assignment_id: attempt_id.to_string(),
         status: HandoffStatus::Complete,
@@ -763,8 +763,8 @@ fn execute_tool(
 ) -> Result<(Handoff, Option<Value>, Vec<ArtifactReceipt>), String> {
     let rendered_args = expr::render_json_value(arguments, ctx)?;
 
-    // Built-in safe host tools (`server_id == "scimesh"`).
-    let result_val = if server_id == "scimesh" {
+    // Built-in safe host tools (`server_id == "matscope"`).
+    let result_val = if server_id == "matscope" {
         execute_builtin_tool(workspace, tool_name, &rendered_args)?
     } else {
         let env = env.ok_or("MCP server tools require an initialized application environment")?;
@@ -783,7 +783,7 @@ fn execute_tool(
         &serde_json::to_string_pretty(&result_val).unwrap_or_else(|_| "Tool complete".into()),
     );
     let handoff = Handoff {
-        protocol: "scimesh.expert.result".into(),
+        protocol: "matscope.expert.result".into(),
         schema_version: 1,
         assignment_id: attempt_id.to_string(),
         status: HandoffStatus::Complete,
@@ -807,7 +807,7 @@ fn execute_builtin_tool(workspace: &Path, tool_name: &str, args: &Value) -> Resu
             let path = args
                 .get("path")
                 .and_then(Value::as_str)
-                .ok_or("scimesh/read_text_file requires string 'path'")?;
+                .ok_or("matscope/read_text_file requires string 'path'")?;
             validation::relative_path(path)?;
             let target = workspace
                 .join(path)
@@ -854,7 +854,7 @@ fn execute_builtin_tool(workspace: &Path, tool_name: &str, args: &Value) -> Resu
             }
             Ok(json!({ "path": rel, "entries": entries }))
         }
-        _ => Err(format!("Unknown built-in tool: scimesh/{tool_name}")),
+        _ => Err(format!("Unknown built-in tool: matscope/{tool_name}")),
     }
 }
 
@@ -939,7 +939,7 @@ fn execute_mcp_tool(
                 "params": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": { "name": "scimesh-workflow", "version": "2.0.0" }
+                    "clientInfo": { "name": "matscope-workflow", "version": "2.0.0" }
                 }
             }),
         )?;
@@ -1296,7 +1296,7 @@ where
         "results": results,
     });
     let handoff = Handoff {
-        protocol: "scimesh.expert.result".into(),
+        protocol: "matscope.expert.result".into(),
         schema_version: 1,
         assignment_id: attempt_id.to_string(),
         status: HandoffStatus::Complete,

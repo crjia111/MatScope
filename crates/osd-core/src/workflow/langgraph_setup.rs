@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn status_reports_unavailable_without_side_effects() {
         let root = std::env::temp_dir().join(format!(
-            "scimesh-langgraph-status-{}",
+            "matscope-langgraph-status-{}",
             crate::runtime::random_hex(12)
         ));
         let env = Env::new(root.clone(), root.join("resources"), None, "test".into());

@@ -181,7 +181,7 @@ fn wrapper_script(binary: &Path) -> String {
              rem {SIGNATURE}. A wrapper, not a symlink: osd finds its sidecars\r\n\
              rem and bundled resources next to the real executable.\r\n\
              if not exist \"{path}\" (\r\n\
-             echo SciMesh is no longer installed; removing this leftover osd command. 1>&2\r\n\
+             echo MatScope is no longer installed; removing this leftover osd command. 1>&2\r\n\
              del \"%~f0\" >nul 2>&1\r\n\
              exit /b 127\r\n\
              )\r\n\
@@ -194,7 +194,7 @@ fn wrapper_script(binary: &Path) -> String {
              # bundled resources next to the real executable, and macOS does not\n\
              # resolve a symlink for current_exe().\n\
              if [ ! -x \"{path}\" ]; then\n\
-             \techo \"SciMesh is no longer installed; removing this leftover osd command.\" >&2\n\
+             \techo \"MatScope is no longer installed; removing this leftover osd command.\" >&2\n\
              \trm -f -- \"$0\"\n\
              \texit 127\n\
              fi\n\
@@ -406,7 +406,7 @@ fn ensure_reachable(dir: &Path) -> (PathRoute, Option<PathBuf>) {
 fn install() -> Result<CliShimStatus, String> {
     let binary = bundled_osd().ok_or("this build does not carry the osd command")?;
     if runs_from_removable_image(&binary) {
-        return Err("this copy is running from the disk image — drag SciMesh into \
+        return Err("this copy is running from the disk image — drag MatScope into \
                     Applications, open it from there, and the command installs itself"
             .into());
     }
@@ -517,8 +517,8 @@ mod tests {
 
     #[test]
     fn the_wrapper_execs_the_real_binary_and_never_symlinks_it() {
-        let script = wrapper_script(Path::new("/Applications/SciMesh.app/Contents/MacOS/osd"));
-        assert!(script.contains("/Applications/SciMesh.app/Contents/MacOS/osd"));
+        let script = wrapper_script(Path::new("/Applications/MatScope.app/Contents/MacOS/osd"));
+        assert!(script.contains("/Applications/MatScope.app/Contents/MacOS/osd"));
         assert!(script.contains(SIGNATURE), "a re-install must recognise its own file");
         if cfg!(windows) {
             assert!(script.starts_with("@echo off"), "{script}");
@@ -627,7 +627,7 @@ mod tests {
         // is reading the file is the part worth proving.
         use std::os::unix::fs::PermissionsExt;
         let dir = tmp("gone");
-        let missing = dir.join("SciMesh.app/Contents/MacOS/osd");
+        let missing = dir.join("MatScope.app/Contents/MacOS/osd");
         let shim = dir.join("osd");
         std::fs::write(&shim, wrapper_script(&missing)).unwrap();
         std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -743,11 +743,11 @@ mod tests {
         // installed and missing at the same time.
         if cfg!(target_os = "macos") {
             assert!(runs_from_removable_image(Path::new(
-                "/Volumes/SciMesh/SciMesh.app/Contents/MacOS/osd"
+                "/Volumes/MatScope/MatScope.app/Contents/MacOS/osd"
             )));
         }
         assert!(!runs_from_removable_image(Path::new(
-            "/Applications/SciMesh.app/Contents/MacOS/osd"
+            "/Applications/MatScope.app/Contents/MacOS/osd"
         )));
     }
 }

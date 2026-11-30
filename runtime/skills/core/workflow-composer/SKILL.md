@@ -1,17 +1,17 @@
 ---
 name: workflow-composer
-description: Compose, validate, save, and run SciMesh hybrid workflows combining deterministic nodes (code, tool, http, template, if_else, loop, human_gate, subworkflow) with AI nodes (llm, agent). Use whenever designing, assembling, or automating multi-step workflows.
+description: Compose, validate, save, and run MatScope hybrid workflows combining deterministic nodes (code, tool, http, template, if_else, loop, human_gate, subworkflow) with AI nodes (llm, agent). Use whenever designing, assembling, or automating multi-step workflows.
 ---
 
-# SciMesh Workflow Composer
+# MatScope Workflow Composer
 
-Use this skill to assemble durable, verifiable hybrid workflows in SciMesh without turning every step into an expensive autonomous agent session.
+Use this skill to assemble durable, verifiable hybrid workflows in MatScope without turning every step into an expensive autonomous agent session.
 
 ## Core Assembly Principles
 
 1. **Discover real capabilities first**: Always call `workflow_list_capabilities` before drafting a workflow so every `expertId`, `serverId`/`toolName`, and `skill` matches what is installed and allowed in the active workspace.
 2. **Deterministic before Agentic**:
-   - Use `tool` for MCP server calls or built-in workspace reads (`scimesh/list_files`, `scimesh/read_text_file`).
+   - Use `tool` for MCP server calls or built-in workspace reads (`matscope/list_files`, `matscope/read_text_file`).
    - Use `http` for external REST APIs and `template` (`json_extract` / `jinja` / `join`) for formatting, aggregation, and field mapping.
    - Use `code` (`python`, `r`, `shell`) for data cleaning, statistics, parsing, and plotting.
    - Use `if_else` for deterministic quality gates or routing, and `loop` (`for_each` / `while`, max 20 iterations) for batch processing.

@@ -1,7 +1,7 @@
-"""SciMesh adapter for the complete, externally installed EvoFlow harness SDK.
+"""MatScope adapter for the complete, externally installed EvoFlow harness SDK.
 
 EvoFlow owns definition validation, persistence, revisions, dependency resolution,
-and claims. SciMesh owns native worker admission, approvals, receipts, and artifacts.
+and claims. MatScope owns native worker admission, approvals, receipts, and artifacts.
 The original SDK source is imported without AST extraction or module replacements.
 """
 from __future__ import annotations
@@ -117,7 +117,7 @@ def identity():
 
 
 def worker_code(expert_id: str):
-    return "scimesh-expert-" + hashlib.sha256(expert_id.encode()).hexdigest()[:16]
+    return "matscope-expert-" + hashlib.sha256(expert_id.encode()).hexdigest()[:16]
 
 
 def register_native_worker(expert_id: str):
@@ -125,8 +125,8 @@ def register_native_worker(expert_id: str):
     code = worker_code(expert_id)
     save_agent_config(code, {
         "agent_code": code, "agent_name": code, "agent_type": "subagent",
-        "description": "SciMesh native expert execution adapter",
-        "system_prompt": "The SciMesh host executes this expert through its native callback and approval policy.",
+        "description": "MatScope native expert execution adapter",
+        "system_prompt": "The MatScope host executes this expert through its native callback and approval policy.",
         "tools": [], "mcp_servers": [], "skills": [],
     })
     return code
@@ -161,7 +161,7 @@ def sdk_definition(definition: dict[str, Any], workspace: str, scope: str):
         "name": definition["title"], "description": definition["goal"],
         "goal_template": definition["goal"], "steps": steps,
         "parameters": [], "execution_mode": "workflow", "auto_run": False,
-        "project_path": workspace if scope == "project" else "", "tags": ["scimesh", scope],
+        "project_path": workspace if scope == "project" else "", "tags": ["matscope", scope],
         "answer_from_ref": leaves[0] if len(leaves) == 1 else "",
         "canvas": canvas,
     }
@@ -226,7 +226,7 @@ def save_definition(value: dict[str, Any]):
             name=document["name"], description=document["description"],
             goal_template=document["goal_template"], steps=document["steps"],
             parameters=[], execution_mode="workflow", auto_run=False,
-            source="scimesh", tags=document["tags"], project_path=document["project_path"], canvas=document["canvas"],
+            source="matscope", tags=document["tags"], project_path=document["project_path"], canvas=document["canvas"],
             plan={"steps": document["steps"], "answer_from_ref": document["answer_from_ref"]},
         )
         app_id = created["appId"]
@@ -250,10 +250,10 @@ def validate_definition(value: dict[str, Any]):
 
 def project_snapshot(snapshot: dict[str, Any]):
     from evoflow.collab.storage import create_empty_project, create_empty_task
-    task_id = "scimesh-" + uuid.uuid4().hex
-    project = create_empty_project("SciMesh native run", main_task_id=task_id)
-    task = create_empty_task("SciMesh native run")
-    task.update(id=task_id, source_app_id="scimesh-native", execution_authorized=True,
+    task_id = "matscope-" + uuid.uuid4().hex
+    project = create_empty_project("MatScope native run", main_task_id=task_id)
+    task = create_empty_task("MatScope native run")
+    task.update(id=task_id, source_app_id="matscope-native", execution_authorized=True,
                 status="executing", project_path=snapshot.get("workspacePath", ""),
                 run_mode="unattended", subtasks=[])
     statuses = {
@@ -268,7 +268,7 @@ def project_snapshot(snapshot: dict[str, Any]):
         status = statuses.get(node["status"], node["status"])
         if node.get("nativeLeaseActive"):
             status = "executing"
-        expert = definition.get("expertId", "scimesh-native-join")
+        expert = definition.get("expertId", "matscope-native-join")
         deps = list(definition.get("dependsOn", []))
         if definition.get("kind") == "template" and definition.get("template") == "join" and definition.get("joinMode") == "any_settled":
             kept = [d for d in deps if raw_statuses.get(d) != "skipped"]
@@ -288,7 +288,7 @@ def project_snapshot(snapshot: dict[str, Any]):
             if definition["kind"] != "agent" or isinstance(handoff, dict) and handoff.get("status") == "complete":
                 stamp = attempt.get("updatedAt")
                 if isinstance(stamp, int) and stamp > 0:
-                    row.update(outcome_reported_at=str(stamp), task_report="Verified SciMesh native outcome.")
+                    row.update(outcome_reported_at=str(stamp), task_report="Verified MatScope native outcome.")
         task["subtasks"].append(row)
     project["tasks"] = [task]
     return project, task
@@ -296,13 +296,13 @@ def project_snapshot(snapshot: dict[str, Any]):
 
 async def native_delegate(**kwargs):
     if ACTIVE is None:
-        return "Error: SciMesh native execution admission is unavailable."
+        return "Error: MatScope native execution admission is unavailable."
     if kwargs.get("collab_task_id") != ACTIVE.get("task_id"):
-        return "Error: SciMesh native execution task identity does not match this request."
+        return "Error: MatScope native execution task identity does not match this request."
     if len(ACTIVE["ready"]) >= ACTIVE["capacity"]:
-        return "Error: SciMesh native execution capacity is exhausted."
+        return "Error: MatScope native execution capacity is exhausted."
     ACTIVE["ready"].append(kwargs["collab_subtask_id"])
-    return "Task Detached. SciMesh owns the durable native execution lease."
+    return "Task Detached. MatScope owns the durable native execution lease."
 
 
 def compute_skipped(snapshot: dict[str, Any]) -> list[str]:
@@ -373,13 +373,13 @@ async def request(value: Any):
             raise BridgeError("Invalid EvoFlow save input")
         definition = value.get("definition")
         if not isinstance(definition, dict) or definition.get("schemaVersion") not in {1, 2} or not isinstance(definition.get("nodes"), list):
-            raise BridgeError("Invalid SciMesh workflow definition")
+            raise BridgeError("Invalid MatScope workflow definition")
         if not isinstance(value.get("workspacePath"), str):
-            raise BridgeError("Invalid SciMesh workspace")
+            raise BridgeError("Invalid MatScope workspace")
         if operation == "validateDefinition":
             return validate_definition(value)
         if value.get("libraryScope") not in {"project", "builtin"}:
-            raise BridgeError("Invalid SciMesh library scope or workspace")
+            raise BridgeError("Invalid MatScope library scope or workspace")
         return save_definition(value)
     if operation != "ready":
         raise BridgeError("Unsupported EvoFlow bridge operation")

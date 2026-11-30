@@ -670,7 +670,7 @@ mod tests {
         let bridge = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../runtime/workflow/evoflow_bridge.py");
         let state = std::env::temp_dir().join(format!(
-            "scimesh-evoflow-pool-{}",
+            "matscope-evoflow-pool-{}",
             crate::runtime::random_hex(12)
         ));
         let driver = EvoFlowScheduler::with_paths(python, bridge, source, Duration::from_secs(30))

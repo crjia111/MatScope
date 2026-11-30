@@ -8,7 +8,7 @@ describe('computerProviderUnavailableMessage', () => {
       'run scripts/dev/build-computer-use.sh and restart the app'
     )
     expect(computerProviderUnavailableMessage('darwin')).toContain(
-      'SciMesh Computer Use.app was not found or this macOS version is unsupported'
+      'MatScope Computer Use.app was not found or this macOS version is unsupported'
     )
   })
 

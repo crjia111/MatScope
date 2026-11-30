@@ -1,0 +1,10 @@
+{
+  "operations": {
+    "check-results": {"script": "check_results.py"},
+    "rank-candidates": {"script": "rank_candidates.py"},
+    "init-workflow": {"script": "workflow.py"},
+    "update-task": {"script": "workflow.py"},
+    "inspect-workflow": {"script": "workflow.py"}
+  },
+  "assets": {}
+}

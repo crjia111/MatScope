@@ -1,0 +1,57 @@
+---
+name: research-report
+description: Compose reports from checked material screening, preparation and reflection artifacts, or synthesize an explicitly selected paper catalog with source-linked citations.
+metadata:
+  version: "2.1"
+---
+
+# Research reporting and reflection
+
+For a materials workflow, use compose-research-report with --screening, optional --plans paths to checked-plan.json files, optional --reflection, and --phonons pointing to a schema-versioned index of checked phonon.json artifacts. This deterministic operation does not need a remote model. It writes report.md and report.json, checks prediction values against actual hashed artifacts, keeps origins and unresolved conditions, and records its inputs.
+
+Reflection JSON contains items with observation, action and evidence references {path,sha256}. Keep only observations supported by actual artifacts; interpretive causes remain hypotheses. The research-synthesizer owns report/reflection production. The primary reviews lessons before updating shared memory. This output is not the independent reviewer report.
+
+Include checked preparation proposals for both the primary shortlist and any
+separate generated_alternatives. Preserve their exploratory label and deviation;
+do not promote an out-of-range alternative to a target match.
+
+Reports retain original and relaxed structures, generation provenance and
+relaxation evidence. Missing reflection, incomplete screening, unresolved
+preparation conditions, or phonon analysis for a selected candidate produce a
+partial report with explicit incomplete_reasons. A completed materials report
+must state the sampled imaginary-frequency count and locations for every
+selected candidate. Read the phonon dispersion CSV and report actual negative
+frequencies with their q-path locations. Require a sensitivity rerun when
+negative modes are close to zero; do not impose a universal cutoff. A sampled
+harmonic dispersion does not establish all-wavevector, finite-temperature or
+thermodynamic stability. Final recommendations may include only candidates with
+zero negative frequencies in the supplied sampled dispersion. Keep candidates
+with negative or missing phonon results in a downgraded research-lead section.
+If none qualify, explicitly make no recommendation, identify the highest-ranked
+lead as conditional, and keep the report partial with
+`no_phonon_qualified_candidate`. Having a report file alone does not mean the
+research cycle is complete.
+
+The phonon index schema is `{"schema_version":1,"analyses":[{"candidate_id":"...","artifact":{"path":".../phonon.json","sha256":"..."}}]}`.
+The phonon result must identify its input structure, `dispersion.csv` and
+`dispersion.png` by path and SHA-256. The input hash must match the selected
+candidate's relaxed structure.
+
+For literature-only work, write-report accepts --papers, --topic, --language and optional --paper-id. It uses an explicitly configured OpenAI-compatible service and verifies bracketed paper IDs. Check fulltext/abstract labels, truncation and actual citation support before delivery. Keep report scope limited to the evidence supplied.
+
+## Execution
+
+Discover and use run_science_skill with this skill ID, operation, argv args,
+workflowId and taskId. doctor checks the workspace .venv and model assets without
+installation or service calls. run submits a local tracked job; use its runId
+with status until it ends, then read actual returned artifact paths. Credentials
+come from the trusted host's configured services and OS-store references, never
+workspace .env files or tool arguments. Approval gates remain in force.
+
+For direct source execution, run scripts/runtime.py from the workspace root with
+its .venv interpreter: doctor <operation> --json or run <operation> <arguments>.
+Windows uses .venv/Scripts/python.exe; macOS/Linux use .venv/bin/python. An explicit
+SCIMESH_WORKSPACE_ROOT from the host determines the workspace independently of
+skill installation location. Outputs stay under results; passed output paths
+are honored after boundary checks. Install requirements into the project .venv
+only through an approved dependency action. No automatic installation occurs.

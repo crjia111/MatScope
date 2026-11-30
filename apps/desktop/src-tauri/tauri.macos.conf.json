@@ -4,7 +4,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "SciMesh",
+        "title": "MatScope",
         "width": 1440,
         "height": 900,
         "minWidth": 1000,

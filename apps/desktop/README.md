@@ -1,6 +1,6 @@
 # apps/desktop
 
-The Tauri 2 + React + TypeScript + Vite desktop application - the SciMesh shell.
+The Tauri 2 + React + TypeScript + Vite desktop application - the MatScope shell.
 
 ## Layout
 

@@ -83,7 +83,7 @@ pub fn request(args: &Args, changes: Map<String, Value>) -> Result<(), String> {
         println!("Asked the user ({id}). Their decision: osd settings status {id}");
         return Ok(());
     }
-    println!("Waiting for the user to decide in the SciMesh window…");
+    println!("Waiting for the user to decide in the MatScope window…");
     let decided = wait(args, &id)?;
     report(&decided)
 }

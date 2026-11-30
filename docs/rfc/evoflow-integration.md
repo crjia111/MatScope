@@ -1,7 +1,7 @@
 # EvoFlow workflow integration and OpenCode model configuration
 
 Status: complete SDK integration implemented and locally verified, updated 2026-11-27. The earlier
-`scimesh-local` scheduler was an independent Rust implementation and did not
+`matscope-local` scheduler was an independent Rust implementation and did not
 satisfy the requested EvoFlow integration. It has been replaced by the complete
 pinned `evoflow-harness` Python package. An AST/function extraction proof is
 retained only as development evidence and is not the production SDK.
@@ -18,7 +18,7 @@ The latest user requirements supersede the earlier draft/publication UX:
 - Workflow scheduling uses the complete EvoFlow SDK. OpenCode is the only
   conversational/model executor in this delivery.
 
-Date: 2026-11-26. SciMesh baseline: `021457026afecc15f62e2b142da97d6058145a57`.
+Date: 2026-11-26. MatScope baseline: `021457026afecc15f62e2b142da97d6058145a57`.
 Bundled OpenCode version: `2.2.5`, pinned in `packages/sdk/src/types.ts`.
 Upstream workflow source examined: [EvovexAI/EvoFlow](https://github.com/EvovexAI/EvoFlow),
 revision [`394cf42e52d1ddb4e5ee2c2b9a57057068e0dd0c`](https://github.com/EvovexAI/EvoFlow/tree/394cf42e52d1ddb4e5ee2c2b9a57057068e0dd0c), release commit 1.3.56.
@@ -26,7 +26,7 @@ revision [`394cf42e52d1ddb4e5ee2c2b9a57057068e0dd0c`](https://github.com/EvovexA
 ## Scope and implementation order
 
 Deliver model configuration in Settings first, then native OpenCode expert
-execution, then durable DAG scheduling. All workflow Agent nodes use SciMesh's
+execution, then durable DAG scheduling. All workflow Agent nodes use MatScope's
 bundled OpenCode and its existing scientific profiles, Skills, MCP connections,
 approval paths, and history. No additional conversational runtime adapters,
 context-role emulation, cross-runtime expert protocol, or second provider system
@@ -35,7 +35,7 @@ are part of this plan.
 Use EvoFlow's original workflow runtime, dependency resolver, and claimant.
 Rust retains durable native intents, approvals, artifact admission, receipts,
 and fencing. It must not implement a second readiness algorithm or silently
-fall back when the SDK is missing. Historical `scimesh-local` runs retain their
+fall back when the SDK is missing. Historical `matscope-local` runs retain their
 identity, can be inspected/exported, and require an explicit new run to migrate.
 
 EvoFlow uses PolyForm Noncommercial 1.0.0 and is source-available rather than
@@ -179,7 +179,7 @@ engine configuration fields such as `enabled_models`.
 
 Store the selectable-model policy in host-owned metadata. Filtering a browser
 picker alone is insufficient: the host also rejects new assignments targeting a
-user-disabled model. This check covers new SciMesh chat turns, expert dispatch,
+user-disabled model. This check covers new MatScope chat turns, expert dispatch,
 and workflow admission, including old panes that still display a disabled choice.
 Native delegated turns require the same verified profile/admission enforcement.
 Availability does not grant workspace or tool permissions.
@@ -301,10 +301,10 @@ is declared shipped, including 320px and 390px layouts.
 ## Scheduler selection context
 
 Public-source comparison, checked on 2026-11-26. The deployment/capability column
-summarizes upstream documentation; the fit column is a SciMesh design assessment,
+summarizes upstream documentation; the fit column is a MatScope design assessment,
 not a completed integration test.
 
-| Candidate and source | License checked | Deployment/capability | Fit for SciMesh |
+| Candidate and source | License checked | Deployment/capability | Fit for MatScope |
 | --- | --- | --- | --- |
 | [Dagu, pinned revision](https://github.com/dagucloud/dagu/tree/dc9f9f95fd9a3983e86fc4855f88520aa0307e94) | GPL v3; older MIT descriptions do not describe this revision | Cross-platform single binary, YAML DAGs, local execution without an external database or broker | Simplest desktop deployment candidate; expert/approval/session recovery still requires the host bridge and distribution compliance |
 | [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) | [MIT library](https://github.com/langchain-ai/langgraph/blob/main/LICENSE) | Programmable graph/state runtime with checkpointer-based persistence | Suitable for explicit agent state and branching; workflow publication, session ownership, and external-execution reconciliation still need implementation |
@@ -340,7 +340,7 @@ flowchart TD
 
 The complete EvoFlow SDK validates compiled definitions and owns dependency
 readiness and native SDK claims. The SDK's registered task-tool callback bridges
-these decisions to SciMesh. The Rust host bounds native admission and owns
+these decisions to MatScope. The Rust host bounds native admission and owns
 immutable execution receipts, retry budgets, fencing, and recovery. Its executor
 resolves the loaded native profile and handles actual OpenCode sessions.
 
@@ -529,7 +529,7 @@ acyclic dependencies, bounded parallel execution, explicit retries, and
 pause/resume/cancel. Natural-language planning is explicit and user-triggered,
 uses the native OpenCode `experiment-planner`, and returns a temporary graph.
 The pinned EvoFlow condition validator warns that both branches execute and still
-permits publication. SciMesh hard-rejects condition imports until actual branch
+permits publication. MatScope hard-rejects condition imports until actual branch
 and join semantics pass tests. A template returning a Boolean is not branch
 routing. Unbounded loops, live topology mutation during execution, and recursive
 native subflows remain outside this delivery.

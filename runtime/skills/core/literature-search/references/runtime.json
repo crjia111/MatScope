@@ -1,0 +1,12 @@
+{
+  "operations": {
+    "clean-csv": {"script": "clean_csv.py"},
+    "export-csv": {"script": "export_csv.py"},
+    "filter-papers": {"script": "filter_papers.py"},
+    "import-papers": {"script": "import_papers.py", "profile": "by-input"},
+    "plan-search": {"script": "plan_search.py", "resource": "chat"},
+    "search-by-author": {"script": "search_by_author.py"},
+    "search-papers": {"script": "search_papers.py"},
+    "select-papers": {"script": "select_papers.py"}
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "operations": {
+    "index-papers": {
+      "script": "index_papers.py",
+      "profile": "chroma",
+      "resource": "google-embedding"
+    },
+    "search-knowledge": {
+      "script": "search_knowledge.py",
+      "profile": "chroma",
+      "resource": "google-embedding"
+    }
+  },
+  "assets": {}
+}

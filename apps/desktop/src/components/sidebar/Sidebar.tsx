@@ -77,7 +77,7 @@ import {
   ContextMenuSeparator,
   ContextMenuSub,
 } from "@/components/ui/ContextMenu";
-import logo from "@/assets/logo.webp";
+import logo from "@/assets/logo.jpg";
 
 interface Row {
   id: string;
@@ -117,7 +117,7 @@ interface TerminalRow {
 const COLLAPSE_BELOW = 140;
 
 /** Whether `path` is the same folder as `base`, or sits inside it. Compared as
- *  path SEGMENTS, so "/w/SciMesh-old" is not treated as inside "/w/SciMesh".
+ *  path SEGMENTS, so "/w/MatScope-old" is not treated as inside "/w/MatScope".
  *  Both sides are normalized for separator and trailing slash only — this is a
  *  UI shortcut; the runtime canonicalizes and decides for real. */
 export function isInside(path: string, base: string): boolean {

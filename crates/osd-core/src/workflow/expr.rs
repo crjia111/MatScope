@@ -1,5 +1,5 @@
 //! Variable pool assembly, template rendering, and safe condition evaluation
-//! for SciMesh workflow nodes (`if_else`, `template`, `http`, `tool`, `code`,
+//! for MatScope workflow nodes (`if_else`, `template`, `http`, `tool`, `code`,
 //! `llm`, and `loop`).
 
 use super::types::Snapshot;

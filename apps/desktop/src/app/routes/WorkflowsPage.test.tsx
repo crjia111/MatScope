@@ -129,7 +129,7 @@ function setup(options: { runs?: WorkflowSnapshot[]; project?: SavedWorkflow[]; 
           engineStatus: status(),
           experts: loadedExperts.values,
           nodeKinds: [],
-          mcpServers: [{ id: "scimesh", name: "scimesh", tools: ["list_files", "read_text_file"] }],
+          mcpServers: [{ id: "matscope", name: "matscope", tools: ["list_files", "read_text_file"] }],
           skills: [{ name: "nature-reader", description: "Read papers" }],
         };
       case "validate":

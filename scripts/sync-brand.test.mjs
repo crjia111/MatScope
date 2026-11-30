@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -23,7 +23,7 @@ for (const git of [true, false]) {
       if (git) assert.equal(spawnSync("git", ["init", "--quiet", root]).status, 0);
       put("brand.json", '{"name":"SciMesh"}\n');
       put("scripts/sync-brand.mjs", "");
-      cpSync(syncScript, join(root, "scripts/sync-brand.mjs"));
+      copyFileSync(syncScript, join(root, "scripts/sync-brand.mjs"));
       put("apps/desktop/src-tauri/tauri.conf.json", JSON.stringify({
         productName: "ResearchMesh Desktop", identifier: "com.ai4s.workbench",
         app: { windows: [{ title: "ResearchMesh" }] },

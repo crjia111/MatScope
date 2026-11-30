@@ -1,5 +1,5 @@
 ---
-description: Coordinate literature, materials data, candidate design, supported calculations, and evidence-based recommendations for a materials research goal.
+description: Coordinate literature, existing and generated materials, calculations, recommendations, dedicated experimental planning, reporting and reflection.
 ---
 
 Use the materials-research skill to coordinate this research goal:
@@ -7,13 +7,12 @@ Use the materials-research skill to coordinate this research goal:
 $ARGUMENTS
 
 Discover the specialists and tools actually available in this session. Keep
-the current primary agent responsible for bounded assignments, dependency
-order, evidence checks, and final synthesis. Use literature-researcher and
-materials-data for independent evidence gathering, materials-designer for
-candidate proposals and validated structure files, materials-simulation for
-supported calculations, and materials-recommender for comparison and a
-traceable shortlist. Use experiment-planner when experimental validation is
-requested. Reuse completed work and preserve candidate IDs across handoffs.
+the current primary agent responsible for assignments, dependency order,
+evidence checks and final synthesis. For elements and a thermal-conductivity
+target, follow the skill's five-specialist thermal workflow: literature,
+candidate/data discovery and generation, simulation, dedicated experiment
+planning, and dedicated reporting/reflection. Other material tasks use the
+skill's generic routing. Reuse completed work and preserve candidate IDs.
 
 Record the brief, branch handoffs, candidate manifest, run states, and final
 comparison in separate workspace paths. Preserve existing work and approvals.

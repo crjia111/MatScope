@@ -1,4 +1,4 @@
-# SciMesh terminal integration (see terminal_env.rs): run the user's
+# MatScope terminal integration (see terminal_env.rs): run the user's
 # .zshrc, then restore what they exported by hand before the app last closed,
 # and keep recording it at every prompt.
 if [[ -n ${__osd_user_zdotdir+x} ]]; then

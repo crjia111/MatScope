@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline structural validator for SciMesh v1/v2 workflow JSON definitions."""
+"""Offline structural validator for MatScope v1/v2 workflow JSON definitions."""
 import json
 import re
 import sys

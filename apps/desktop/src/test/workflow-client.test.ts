@@ -30,7 +30,7 @@ describe("workflow host boundary", () => {
       goal: "Fetch, filter, and review",
       limits: { maxParallelNodes: 2, maxNodes: 12, maxAttempts: 2, maxAssignments: 24 },
       nodes: [
-        { kind: "tool", id: "ls", dependsOn: [], serverId: "scimesh", toolName: "list_files", arguments: { path: "." } },
+        { kind: "tool", id: "ls", dependsOn: [], serverId: "matscope", toolName: "list_files", arguments: { path: "." } },
         { kind: "if_else", id: "gate_cond", dependsOn: ["ls"], branches: [{ id: "ok", label: "OK", condition: "len(nodes.ls.outputs.entries) > 0" }], defaultBranchId: "empty" },
         { kind: "code", id: "analyze", dependsOn: ["gate_cond"], when: { sourceNode: "gate_cond", branchId: "ok" }, language: "python", script: "print('ok')" },
         { kind: "template", id: "merge", dependsOn: ["analyze"], template: "join", joinMode: "any_settled" },
@@ -44,7 +44,7 @@ describe("workflow host boundary", () => {
   });
 
   it("does not convert an unknown host state into a runnable workflow", async () => {
-    const run = { schemaVersion: 1, engine: "scimesh-local", runId: "run-1", revisionId: "revision-1", parentRunId: null, title: "Evidence review", goal: "Review", status: "probably-complete", control: "running", limits: definition.limits, assignmentsStarted: 0, nodes: [], sequence: 0, createdAt: 1, updatedAt: 1 };
+    const run = { schemaVersion: 1, engine: "matscope-local", runId: "run-1", revisionId: "revision-1", parentRunId: null, title: "Evidence review", goal: "Review", status: "probably-complete", control: "running", limits: definition.limits, assignmentsStarted: 0, nodes: [], sequence: 0, createdAt: 1, updatedAt: 1 };
     const client = new WorkflowClient({ request: async () => ({ schemaVersion: 1, drafts: [], runs: [run] }) });
     await expect(client.list()).rejects.toThrow("response state");
   });

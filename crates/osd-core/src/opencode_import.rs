@@ -1328,7 +1328,7 @@ mod tests {
     use super::*;
     fn root() -> PathBuf {
         std::env::temp_dir().join(format!(
-            "scimesh-opencode-import-{}",
+            "matscope-opencode-import-{}",
             crate::runtime::random_hex(8)
         ))
     }

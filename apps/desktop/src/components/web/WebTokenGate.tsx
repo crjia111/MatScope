@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BRAND_NAME } from "@ai4s/shared";
 import { gatewayOrigin, setGatewayToken } from "@/lib/webMode";
-import logo from "@/assets/logo.webp";
+import logo from "@/assets/logo.jpg";
 
 /** Pre-auth screen for the gateway-served web client, before the real app
  *  boots. An account (name + password, made in the desktop's Settings) is the

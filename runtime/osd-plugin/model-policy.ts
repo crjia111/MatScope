@@ -17,7 +17,7 @@ function isMissing(error: unknown): boolean {
 }
 
 export async function enforceModelPolicy(event: ModelContext, configurationDirectory: string | undefined): Promise<void> {
-  if (event.agent !== "model-tool-validation") delete event.tools.scimesh_validation;
+  if (event.agent !== "model-tool-validation") delete event.tools.matscope_validation;
   if (configurationDirectory) {
     const source = await readFile(join(configurationDirectory, "model-settings.json"), "utf8").catch((error: unknown) => {
       if (isMissing(error)) return undefined;
@@ -51,7 +51,7 @@ export async function enforceModelPolicy(event: ModelContext, configurationDirec
     if (validationTurns.size >= 2048 && !validationTurns.has(event.sessionID)) throw new Error("Too many model validation sessions.");
     turn.count += 1;
     validationTurns.set(event.sessionID, turn);
-    for (const key of Object.keys(event.tools)) if (!toolTest || key !== "scimesh_validation") delete event.tools[key];
+    for (const key of Object.keys(event.tools)) if (!toolTest || key !== "matscope_validation") delete event.tools[key];
     const limit = toolTest ? 1024 : 512;
     event.options.maxTokens = Math.min(event.options.maxTokens ?? limit, limit);
   }

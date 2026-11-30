@@ -1,6 +1,22 @@
 # Progress
 
+2026-11-30 14:10 Fixed materials-search HTTPS compatibility by retrying TLS 1.2 and falling back to certificate-validating curl with bounded responses; added offline regression coverage.
+
+2026-11-30 13:08 Confirmed the new-session starters remain in source and the existing frontend bundle; updated a stale i18n test that still asserted the old demo card copy.
+
+2026-11-30 01:15 Rebuilt the Vite frontend after finding the running gateway was serving an older embedded dist, added favicon cache-busting query parameters, and verified the production build completes with MatScope branding and the supplied logo.
+
+2026-11-30 00:30 Renamed the product to MatScope, replaced the desktop/web/Android/iOS icon assets with the supplied materials-network image, and fixed the sidebar brand mark to a stable 22x22 layout; brand sync and diff checks pass.
+
+2026-11-30 00:14 Integrated origin/master 7625b43 with the local science workflow changes; preserved model/workflow features, science permissions, per-launch sidecar snapshots and workflow resources, and passed the offline script contracts plus focused science/workflow tests.
+
+2026-11-30 00:22 Enforced the final phonon gate: only selected candidates with zero negative frequencies in the checked sampled dispersion can be recommended; when none qualify, the report makes no recommendation and downgrades the top screening candidate to a conditional lead. All 24 offline thermal workflow tests and Python compilation pass.
+
+2026-11-30 00:09 Added a report-stage phonon imaginary-frequency standard: phonon outputs now carry schema and artifact hashes, research reports read dispersion CSVs to list negative frequencies and q-path locations, and missing or stale phonon evidence keeps the report partial; offline thermal workflow contracts (22 tests) and Python compilation pass.
+
 2026-11-29 22:40 Prepared the Workflow v2 and provider/model management release for submission; verified `pnpm typecheck`, `pnpm lint`, `pnpm test` (2 brand tests; Vitest 260 passed files / 2,294 passed tests, 3 env-gated files / 25 tests skipped), `pnpm build`, `cargo test -p osd-core` (484 passed, 0 failed, 8 ignored), and `cargo test -p researchmesh` (138 passed, 0 failed, 7 ignored); exercised the workflow library, DAG editor, expert selection, and 390px layout using isolated host mocks without live model turns. The full `dev:web` startup remained blocked by a pre-existing EPERM while staging `apps/desktop/src-tauri/binaries/dev-web`. Translated the new rich-node RFC to English for the project's language rule.
+
+2026-11-29 21:50 Updated new-session workflow starters for structure generation and calculation, literature search, materials database queries, and integrated materials research.
 
 2026-11-29 20:37 Accelerated model testing (skipped large workflow/artifact system prompt injection on `model-validation`/`model-tool-validation` in `runtime/osd-plugin/index.ts`, released `ADMISSION` lock across HTTP polling, preferred `none`/`minimal`/`low` model variants, switched polling to `100ms->200ms->350ms` backoff with `90s` ceiling in `crates/osd-core/src/workflow_runtime.rs`), implemented safe bidirectional local OpenCode CLI sync (`writable_config_path` & `export_shared_config` in `opencode_import.rs` + write-back hook in `model_settings.rs` + UI/7-locale copy updates), and added dedicated Provider/Model management directly inside Specialists (`SpecialistEditor.tsx` two-level `Provider -> Model` picker + collapsible `ModelConfigurationCard` & `AgentModelsCard` in `SkillsPage.tsx`); verified via `cargo test -p osd-core` (482 passed, 0 failed, 8 ignored), `cargo test -p researchmesh` (138 passed, 0 failed, 7 ignored), `pnpm typecheck`, `pnpm lint`, and `pnpm test` (`sync-brand.test.mjs` 2 passed; Vitest 259 passed files / 2,288 passed tests, 3 env-gated files / 25 tests skipped).
 
@@ -31,7 +47,6 @@
 2026-11-26 23:40 Finalized the plan-only expert protocol and EvoFlow DAG migration design with verified configuration sources, framework licensing, skills/policy boundaries, recovery ownership, and phased gates; confirmed SDK/runtime files are unchanged and implementation remains pending.
 
 2026-11-26 20:42 Documented and reviewed the EvoFlow workflow-only integration plan, including OpenCode expert/model binding, viewpoint collaboration, licensing prerequisites, recovery semantics, and phased acceptance gates; verified English content and document structure without changing runtime implementation.
-
 2026-11-26 01:04 Trimmed the docs to English and Simplified Chinese READMEs, repointed every repository URL at `Jack-Liu0227/SciMesh`, renamed the positioning note to `docs/scimesh-vs-openscience.md`, and repainted the sidebar brand in the five desktop screenshots with `scripts/dev/retouch-brand.py`; dropped the stale `banner.webp` and the placeholder test skill, and `pnpm brand:check` plus the brand-sync tests pass.
 
 2026-11-26 00:20 Added source filters with counts to the Skills catalog, combined them with search, reset empty results, localized seven shipped locales, and passed 26 route/i18n tests plus Playwright checks at desktop, 390px and 320px widths.

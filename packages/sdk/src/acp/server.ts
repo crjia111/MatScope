@@ -1,4 +1,4 @@
-// SciMesh AS an ACP agent — the server direction of #14.
+// MatScope AS an ACP agent — the server direction of #14.
 //
 // The other half of `AcpRuntime`: there, this app is the CLIENT driving someone
 // else's agent; here, someone else's editor (Zed, JetBrains, Neovim, …) drives

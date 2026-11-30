@@ -485,7 +485,7 @@ impl WorkflowHost {
         }
         let manifest = BackupManifest {
             schema_version: 1,
-            engine: "scimesh-workflow-store".into(),
+            engine: "matscope-workflow-store".into(),
             created_at: timestamp(),
             database: validation::artifact(&self.workspace, &relative)?,
             run_watermarks: store
@@ -686,7 +686,7 @@ impl WorkflowHost {
                                 .map(str::to_owned)
                                 .unwrap_or_else(|| "Human gate approved.".into());
                             attempt.handoff = Some(Handoff {
-                                protocol: "scimesh.expert.result".into(),
+                                protocol: "matscope.expert.result".into(),
                                 schema_version: 1,
                                 assignment_id: attempt.id.clone(),
                                 status: HandoffStatus::Complete,
@@ -851,7 +851,7 @@ impl WorkflowHost {
         self.worker_stopped.store(false, Ordering::SeqCst);
         let weak = Arc::downgrade(self);
         std::thread::Builder::new()
-            .name("scimesh-workflow".into())
+            .name("matscope-workflow".into())
             .spawn(move || loop {
                 let Some(host) = weak.upgrade() else {
                     break;
@@ -1514,7 +1514,7 @@ impl WorkflowHost {
             .filter(|p| paths.insert(p.clone()))
             .collect();
         let handoff = Handoff {
-            protocol: "scimesh.expert.result".into(),
+            protocol: "matscope.expert.result".into(),
             schema_version: 1,
             assignment_id: attempt_id.clone(),
             status: HandoffStatus::Complete,
@@ -2265,7 +2265,7 @@ impl WorkflowHost {
                             .collect::<Vec<_>>()
                             .join("\n\n");
                         let h = Handoff {
-                            protocol: "scimesh.expert.result".into(),
+                            protocol: "matscope.expert.result".into(),
                             schema_version: 1,
                             assignment_id: sub_attempt,
                             status: HandoffStatus::Complete,
@@ -2363,7 +2363,7 @@ impl WorkflowHost {
 
         let artifacts: Vec<String> = receipts.iter().map(|r| r.path.clone()).collect();
         let handoff = Handoff {
-            protocol: "scimesh.expert.result".into(),
+            protocol: "matscope.expert.result".into(),
             schema_version: 1,
             assignment_id: attempt_id.to_string(),
             status: HandoffStatus::Complete,
@@ -2452,7 +2452,7 @@ impl WorkflowHost {
                     }
                 }
                 let h = Handoff {
-                    protocol: "scimesh.expert.result".into(),
+                    protocol: "matscope.expert.result".into(),
                     schema_version: 1,
                     assignment_id: attempt_id,
                     status: HandoffStatus::Complete,

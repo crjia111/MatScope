@@ -16,6 +16,28 @@ const bash = (over: Partial<ToolUpdatedEvent> = {}): ToolUpdatedEvent => ({
   ...over,
 });
 
+describe("tracked scientific execution events", () => {
+  it("records completed jobs rather than submission or polling success", () => {
+    const event = bash({ tool: "run_science_skill", input: { action: "status" },
+      output: JSON.stringify({ status: "succeeded", command: "python science.py", execution: { started_at: 1000, ended_at: 5000 } }) });
+    expect(runInputFromEvent(event)).toMatchObject({ status: "ok", startedAt: 1000, endedAt: 5000 });
+    event.output = JSON.stringify({ status: "running", command: "python science.py" });
+    expect(runInputFromEvent(event)).toBeNull();
+    event.output = JSON.stringify({ status: "failed", command: "python science.py", execution: { ended_at: 5000 } });
+    expect(runInputFromEvent(event)?.status).toBe("failed");
+  });
+  it.each([
+    "& 'C:\\Research Space\\.venv\\Scripts\\python.exe' '-B' 'C:\\Skills\\thermal-conductivity\\scripts\\runtime.py' 'run' 'predict-conductivity'",
+    "'/research/.venv/bin/python' '-B' '/skills/thermal-conductivity/scripts/runtime.py' 'run' 'predict-conductivity'",
+  ])("keeps persisted scientific reproduction inside the approved host: %s", (command) => {
+    const prompt = reproduceRunPrompt({ runId: "fixture", command, status: "ok", ts: 1, logHash: "abc123" });
+    expect(prompt).toContain("through run_science_skill");
+    expect(prompt).toContain("new taskId");
+    expect(prompt).toContain("predict-conductivity");
+    expect(prompt).toContain(".openscience/logs/abc123.txt");
+  });
+});
+
 describe("looksLikeExecution", () => {
   it("recognizes interpreter and build/run commands", () => {
     for (const c of [

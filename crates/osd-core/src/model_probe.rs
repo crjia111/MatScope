@@ -139,7 +139,7 @@ fn probe(base_url: &str, api_key: Option<&str>, kind: &str) -> Result<ProbeResul
 /// proxy, which a remote endpoint may need.
 fn client(target: &str) -> Result<reqwest::blocking::Client, String> {
     let mut builder = reqwest::blocking::Client::builder()
-        .user_agent("SciMesh model probe")
+        .user_agent("MatScope model probe")
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5));
     if is_loopback(target) {

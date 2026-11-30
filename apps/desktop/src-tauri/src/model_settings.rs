@@ -63,7 +63,7 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let result = crate::run_blocking(|| {
                 let root = std::env::temp_dir().join(format!(
-                    "scimesh-tauri-blocking-{}",
+                    "matscope-tauri-blocking-{}",
                     osd_core::runtime::random_hex(8)
                 ));
                 let env = osd_core::Env::new(
