@@ -15,10 +15,10 @@ export interface ScienceInput {
 }
 
 const skills = new Set(["materials-search", "literature-search", "paper-analysis", "structure-optimization",
-  "thermal-conductivity", "thermal-screening", "synthesis-planning", "research-report", "phonon-analysis", "literature-knowledge", "crystal-generation"]);
+  "thermal-conductivity", "thermal-screening", "synthesis-planning", "research-report", "phonon-analysis", "literature-knowledge", "crystal-generation", "materials-novelty", "phase-stability"]);
 const token = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
 const credentialNames = ["MP_API_KEY", "TAVILY_API_KEY", "GOOGLE_API_KEY"];
-const pathOptions = new Set(["--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures"]);
+const pathOptions = new Set(["--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures", "--known-manifest", "--phonons", "--literature", "--literature-review", "--attachment", "--report-json"]);
 
 export const scienceTool = {
   name: "run_science_skill",
@@ -137,7 +137,7 @@ async function inputDigests(workspace: string, paths: string[]): Promise<string[
       if (Array.isArray(value)) { for (const item of value) await walk(item); return; }
       for (const [key, item] of Object.entries(value)) {
         if (typeof item === "string" && ["path", "input", "prediction", "relaxation", "content_file", "cif"].includes(key) &&
-            !/^[a-z]+:\/\//i.test(item) && /\.(json|cif|pdf|txt|docx)$/i.test(item)) {
+            !/^[a-z]+:\/\//i.test(item) && /\.(json|cif|pdf|txt|docx|csv|png|md)$/i.test(item)) {
           const requested = key === "content_file" || key === "cif" ? resolve(dirname(path), item) : item;
           await scan(await sciencePath(workspace, requested));
         } else await walk(item);
@@ -248,7 +248,7 @@ export async function runScience(
         const prior = JSON.parse(await readFile(join(taskDirectory, name, "request.json"), "utf8"));
         if (prior.fingerprint !== fingerprint) continue;
         const state: any = await runScience(root, skillPath, { ...input, action: "status", runId: name }, credentials);
-        if (["running", "succeeded"].includes(state.status)) return { ...state, reused: true };
+        if (["running", "succeeded", "partial"].includes(state.status)) return { ...state, reused: true };
       } catch { /* an incomplete or unrelated submission is never reused */ }
     }
     const runId = randomUUID();

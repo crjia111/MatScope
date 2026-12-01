@@ -1,6 +1,7 @@
 {
   "operations": {
     "compose-research-report": {"script": "compose_research_report.py"},
+    "publish-report": {"script": "publish_report.py"},
     "write-report": {"script": "write_report.py", "profile": "by-input", "resource": "chat"}
   }
 }

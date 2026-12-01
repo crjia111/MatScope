@@ -9,6 +9,8 @@ metadata:
 
 Use predict-conductivity with actual --input CIF paths and --method both, kappa_p or kappa_mtp. The current released model supports only --temperature 300. It requires ordered periodic structures and the pinned bulk/shear checkpoints plus atom_init.json in the selected skill's models directory.
 
+For transport, run `calculate-transport --input <relaxed.cif> --temperature <K>`. This uses MatterSim displacement forces and Phono3py's linearized Boltzmann equation in the relaxation-time approximation. The result retains the conductivity tensor, force constant hashes, and a mesh and supercell convergence check. Prepare MatterSim through structure-optimization and install the compatible Phono3py and Phonopy versions recorded in this skill's requirements.
+
 thermal_conductivity.json and the CSV retain each structure, method, input hash, element set, actual model hashes and package versions. Report finite positive modulus and conductivity values, individual failures and units W/(m K). Kappa-P is the default target-ranking method; Kappa-MTP is a separate sensitivity estimate, not a confidence interval. Do not average the methods to hide disagreement.
 
 These are model estimates, not measured total conductivity, a DFT/BTE transport calculation or proof of synthesizability. Use thermal-screening to join predictions to converged structure evidence and target constraints. Preserve applicability limits, sample differences and unknown model coverage.

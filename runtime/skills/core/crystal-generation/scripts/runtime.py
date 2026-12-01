@@ -131,7 +131,7 @@ def main():
         if credential and not os.getenv(credential):
             raise ValueError("Configure " + credential + " for the selected source")
 
-    path_flags = {"--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures"}
+    path_flags = {"--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures", "--known-manifest"}
     current_flag = None
     for item in business:
         if item.startswith("--"):

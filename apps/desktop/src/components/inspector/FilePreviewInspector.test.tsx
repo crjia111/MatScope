@@ -93,6 +93,17 @@ describe("FilePreviewInspector — markdown", () => {
     expect(screen.queryByText("# Findings")).not.toBeInTheDocument();
   });
 
+  it.each([false, true])("previews report-relative figures through the file bridge (gateway %s)", async (web) => {
+    structureTransport.tauri = !web;
+    structureTransport.web = web;
+    render(<FilePreviewInspector data={{
+      ...md, path: "results/research/run/report.md", root: "base",
+      content: "# Findings\n\n![Phonon dispersion](figures/m1_phonon.png)",
+    }} onClose={() => {}} />);
+    expect(await screen.findByRole("img", { name: "Phonon dispersion" })).toBeInTheDocument();
+    expect(previewUrl).toHaveBeenCalledWith("results/research/run/figures/m1_phonon.png", "base", undefined);
+  });
+
   it("toggles to the raw source under the Code tab", async () => {
     render(<FilePreviewInspector data={md} onClose={() => {}} />);
     await screen.findByRole("heading", { name: "Findings" });

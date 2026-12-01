@@ -9,8 +9,8 @@ import sys
 from runtime_assets import option, prepare
 from common import PROJECT_ROOT, workspace_path, write_json, write_text, operation_output_dir, redact
 
-SCRIPTS = Path(__file__).resolve().parent
-ROOT = SCRIPTS.parent
+ROOT = globals().get("SKILL_ROOT", Path(__file__).resolve().parents[1])
+SCRIPTS = ROOT / "scripts"
 VENV_PYTHON = PROJECT_ROOT / ".venv" / (
     "Scripts/python.exe" if os.name == "nt" else "bin/python"
 )
@@ -131,7 +131,7 @@ def main():
         if credential and not os.getenv(credential):
             raise ValueError("Configure " + credential + " for the selected source")
 
-    path_flags = {"--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures"}
+    path_flags = {"--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures", "--phonons"}
     current_flag = None
     for item in business:
         if item.startswith("--"):

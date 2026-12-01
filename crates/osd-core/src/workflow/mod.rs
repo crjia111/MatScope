@@ -8,6 +8,7 @@ pub mod langgraph_setup;
 pub mod library;
 pub mod python_bridge;
 mod store;
+pub(crate) mod thermal;
 pub mod types;
 pub(crate) mod validation;
 
@@ -333,6 +334,7 @@ impl WorkflowHost {
             assignments_started: 0,
             inputs,
             approved_leases: Vec::new(),
+            thermal_completion: None,
             nodes,
             sequence: 0,
             created_at: now,
@@ -356,6 +358,16 @@ impl WorkflowHost {
         request_id: &str,
         runtime_inputs: Option<serde_json::Map<String, serde_json::Value>>,
     ) -> Result<Snapshot, String> {
+        self.start_temporary_bound(definition, request_id, runtime_inputs, None)
+    }
+
+    pub(crate) fn start_temporary_bound(
+        &self,
+        definition: Definition,
+        request_id: &str,
+        runtime_inputs: Option<serde_json::Map<String, serde_json::Value>>,
+        thermal_completion: Option<ThermalCompletion>,
+    ) -> Result<Snapshot, String> {
         validation::identity(request_id)?;
         validation::definition(&definition)?;
         let existing = self.lock()?.existing_start(request_id)?;
@@ -376,6 +388,7 @@ impl WorkflowHost {
             published_at: timestamp(),
         };
         let mut run = self.make_run(&revision, scheduler.as_ref(), runtime_inputs)?;
+        run.thermal_completion = thermal_completion;
         let mut store = self.lock()?;
         if let Some(existing) = store.existing_start(request_id)? {
             if store.revision(&existing.revision_id)?.definition != revision.definition {
@@ -557,10 +570,19 @@ impl WorkflowHost {
                 ) {
                     return Ok(run);
                 }
+                if run.thermal_completion.is_some() {
+                    thermal::cancel(&self.workspace, &run)?;
+                }
                 run.control = RunControl::Cancelled;
                 for node in &mut run.nodes {
-                    if node.status == NodeStatus::Queued {
+                    if node.status == NodeStatus::Queued || (run.thermal_completion.is_some()
+                        && thermal::is_stage(&node.node) && matches!(node.status, NodeStatus::Preparing | NodeStatus::AwaitingApproval))
+                    {
                         node.status = NodeStatus::Cancelled;
+                        if let Some(attempt) = node.attempts.last_mut() {
+                            attempt.status = NodeStatus::Cancelled;
+                            attempt.pending_approval = None;
+                        }
                     }
                 }
             }
@@ -860,7 +882,20 @@ impl WorkflowHost {
                     host.worker_started.store(false, Ordering::SeqCst);
                     break;
                 }
-                let _ = host.poll_once();
+                let _ = host.poll_once_with(|run_id, node_id, thermal| {
+                    if !thermal {
+                        return host.execute_approved_deterministic(run_id, node_id);
+                    }
+                    let worker = host.clone();
+                    let (run, node) = (run_id.to_owned(), node_id.to_owned());
+                    std::thread::Builder::new()
+                        .name("matscope-thermal-stage".into())
+                        .spawn(move || {
+                            let _ = worker.execute_approved_deterministic(&run, &node);
+                        })
+                        .map(|_| ())
+                        .map_err(|error| error.to_string())
+                });
                 drop(host);
                 std::thread::sleep(std::time::Duration::from_millis(350));
             })
@@ -897,6 +932,18 @@ impl WorkflowHost {
                 changed = true;
             }
             for node in &mut run.nodes {
+                if run.thermal_completion.is_some() && thermal::is_stage(&node.node) {
+                    if node.status == NodeStatus::Running {
+                        let status = if run.control == RunControl::Cancelled { NodeStatus::Cancelled } else { NodeStatus::Preparing };
+                        node.status = status.clone();
+                        if let Some(attempt) = node.attempts.last_mut() {
+                            attempt.status = status;
+                            attempt.generation += 1;
+                        }
+                        changed = true;
+                    }
+                    continue;
+                }
                 if node.status.active() {
                     node.status = NodeStatus::RecoveryRequired;
                     node.error =
@@ -925,8 +972,31 @@ impl WorkflowHost {
 
     /// One deterministic scheduler iteration. Useful for both workers and tests.
     pub fn poll_once(&self) -> Result<(), String> {
+        self.poll_once_with(|run, node, _| self.execute_approved_deterministic(run, node))
+    }
+
+    fn poll_once_with(
+        &self,
+        execute: impl Fn(&str, &str, bool) -> Result<(), String>,
+    ) -> Result<(), String> {
         let runs = self.list_runs()?;
         for run in runs {
+            if matches!(run.status, RunStatus::Complete | RunStatus::Failed | RunStatus::Cancelled)
+                && run.thermal_completion.as_ref().is_some_and(|target| !target.delivered)
+            {
+                if self.env.as_ref().is_some_and(|env|
+                    crate::workflow_runtime::deliver_thermal_completion(env, &self.workspace, &run)
+                        .unwrap_or(false))
+                {
+                    let mut store = self.lock()?;
+                    let mut latest = store.run(&run.run_id)?;
+                    if let Some(target) = &mut latest.thermal_completion {
+                        target.delivered = true;
+                    }
+                    store.save_run(&mut latest, "run.thermal_review_delivered", None, None,
+                        "Queued thermal research review in the originating session")?;
+                }
+            }
             if matches!(run.status, RunStatus::Complete | RunStatus::Cancelled) {
                 continue;
             }
@@ -944,7 +1014,7 @@ impl WorkflowHost {
                 self.observe(&request, observation)?;
             }
             if run.control == RunControl::Running {
-                let approved_deterministic: Vec<String> = run
+                let approved_deterministic: Vec<(String, bool)> = run
                     .nodes
                     .iter()
                     .filter(|n| {
@@ -952,10 +1022,10 @@ impl WorkflowHost {
                             && !n.node.requires_model_binding()
                             && n.attempts.last().is_some_and(|a| a.host_approved)
                     })
-                    .map(|n| n.node.id().to_string())
+                    .map(|n| (n.node.id().to_string(), thermal::is_stage(&n.node)))
                     .collect();
-                for node_id in approved_deterministic {
-                    self.execute_approved_deterministic(&run.run_id, &node_id)?;
+                for (node_id, thermal) in approved_deterministic {
+                    execute(&run.run_id, &node_id, thermal)?;
                 }
             }
             if let Ok(scheduler) = self.require_current_engine(&run) {
@@ -1866,6 +1936,20 @@ impl WorkflowHost {
         };
         if attempt.id != attempt_id || attempt.generation != generation {
             return Ok(());
+        }
+        if thermal::is_stage(&node.node) && run.control == RunControl::Cancelled {
+            node.status = NodeStatus::Cancelled;
+            attempt.status = NodeStatus::Cancelled;
+            derive_status(&mut run);
+            return store.save_run(&mut run, "node.thermal_stage_cancelled", Some(node_id), Some(&attempt_id),
+                "Thermal stage stopped at an operation boundary");
+        }
+        if result.as_ref().err().is_some_and(|error| error == thermal::BUSY) && thermal::is_stage(&node.node) {
+            node.status = NodeStatus::Preparing;
+            attempt.status = NodeStatus::Preparing;
+            derive_status(&mut run);
+            return store.save_run(&mut run, "node.thermal_stage_waiting", Some(node_id), Some(&attempt_id),
+                "An earlier stage process retains its operation lock");
         }
         match result {
             Ok((handoff, outputs, mut receipts)) => {

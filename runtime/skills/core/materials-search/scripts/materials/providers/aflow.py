@@ -7,6 +7,10 @@ FIELDS = "geometry,positions_fractional,species,composition,auid,enthalpy_format
 
 
 def query(formula, limit):
+    return query_with_coverage(formula, limit)[0]
+
+
+def query_with_coverage(formula, limit):
     from pymatgen.core import Composition
 
     amounts = formula.get_el_amt_dict()
@@ -28,10 +32,10 @@ def query(formula, limit):
             if candidate.reduced_composition == formula.reduced_composition:
                 rows.append(entry)
             if len(rows) == limit:
-                return rows
+                return rows, False
         if len(records) < page_size:
-            break
-    return rows
+            return rows, True
+    return rows, False
 
 
 def structure(record):

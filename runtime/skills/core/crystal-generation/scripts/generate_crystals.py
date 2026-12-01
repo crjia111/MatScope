@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from common import execute, output_parser, require_range, write_json, write_text, file_identity, workspace_path
+from common import execute, file_identity, output_parser, read_json, require_range, workspace_path, write_json, write_text
 
 
 def run():
@@ -12,6 +12,7 @@ def run():
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--spacegroup")
     parser.add_argument("--known-structures", type=Path, nargs="+", default=[], help="Exclude structures already present in the retrieved candidate pool")
+    parser.add_argument("--known-manifest", type=Path, help="JSON list of hashed reference structures")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--model-dir", type=Path,
                         default=Path(__file__).resolve().parents[1] / "models",
@@ -34,7 +35,13 @@ def run():
     if not formula or any(value <= 0 for value in formula.values()):
         raise ValueError("Supply a valid chemical composition")
     accepted, rejected = [], []
-    seen = [Structure.from_file(workspace_path(path)) for path in args.known_structures]
+    paths = list(args.known_structures)
+    if args.known_manifest:
+        for ref in read_json(args.known_manifest):
+            if file_identity(ref["path"]) != ref:
+                raise ValueError("A known structure differs from its recorded hash")
+            paths.append(ref["path"])
+    seen = [Structure.from_file(workspace_path(path)) for path in paths]
     matcher = StructureMatcher()
     generation = {"model": "CrystaLLM", "checkpoint_sha256": digest(checkpoint), "seed": args.seed,
                   "formula": formula.formula, "max_new_tokens": tokens, "top_k": top_k,

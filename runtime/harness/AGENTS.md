@@ -50,6 +50,15 @@
 - The primary agent checks handoffs, reconciles evidence, and gives the final
   synthesis. Specialists report missing prerequisites instead of recursively
   delegating. The primary maintains shared rules, knowledge, and daily notes.
+- For a formal research report, publish a UTF-8 `report.md` in the language
+  requested by the user or used in the request. Present the objective, key
+  findings, evidence, limitations, and references in that order. Use the
+  research-report skill and the topic-specific template when available.
+  In chat, give the conclusion, material evidence gaps, and openable links
+  to the published files. Keep run receipts, tool output, absolute paths,
+  specialist deliberation, and raw structures out of the report and chat.
+  Use the checked delivery manifest to share or package attachments. Ordinary
+  answers and progress updates stay in chat.
 - Self-review remains part of each work cycle. The independent reviewer is a
   separate read-only role used through the user's review settings or request;
   it is not a research specialist or a replacement for final synthesis.

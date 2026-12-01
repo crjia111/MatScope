@@ -30,6 +30,12 @@ export interface CrystalAtom {
 interface Span { readonly start: number; readonly end: number }
 interface CifToken extends Span { readonly value: string; readonly bare: boolean }
 interface SiteSource { readonly element: string; readonly coordinates: readonly [Span, Span, Span] }
+export interface CrystalSymmetry { readonly id: string; readonly expression: string }
+export interface CrystalFileBond {
+  readonly sites: readonly [string, string];
+  readonly images: readonly [string | undefined, string | undefined];
+  readonly order?: number;
+}
 type CrystalSource =
   | { readonly kind: "poscar"; readonly lines: readonly string[]; readonly eol: string;
       readonly atomStart: number; readonly suffixes: readonly string[]; readonly elements: readonly string[] }
@@ -45,6 +51,8 @@ export interface CrystalDocument {
   readonly coordinateMode: CoordinateMode;
   readonly editable: boolean;
   readonly warnings: readonly CrystalIssue[];
+  readonly symmetry?: readonly CrystalSymmetry[];
+  readonly fileBonds?: readonly CrystalFileBond[];
 }
 
 const ELEMENTS = new Set(("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn " +
@@ -293,13 +301,34 @@ function parseCif(text: string): CrystalDocument {
       fractional: fractional ? position : cartesianToFractional(position, lattice), occupancy, selective: null });
     sites.push({ element, coordinates });
   }
+  let symmetry: CrystalSymmetry[] = [];
   const symmetryValues: string[] = [];
   for (const tag of SYMMETRY_OPS) {
+    const operations: CrystalSymmetry[] = [];
     const scalar = scalars.get(tag);
-    if (scalar) symmetryValues.push(scalar.value);
+    if (scalar) operations.push({ id: "1", expression: scalar.value });
     for (const loop of loops) {
       const column = loop.tags.indexOf(tag);
-      if (column >= 0) symmetryValues.push(...loop.rows.map((row) => row[column].value));
+      if (column < 0) continue;
+      const id = loop.tags.indexOf(tag.startsWith("_space_group") ? "_space_group_symop_id" : "_symmetry_equiv_pos_site_id");
+      loop.rows.forEach((row, index) => operations.push({ id: row[id]?.value ?? String(index + 1), expression: row[column].value }));
+    }
+    // The preview uses one operation table, but editability checks all supported aliases.
+    if (!symmetry.length) symmetry = operations;
+    for (const { expression } of operations) symmetryValues.push(expression);
+  }
+  const fileBonds: CrystalFileBond[] = [];
+  for (const loop of loops) {
+    const first = loop.tags.indexOf("_geom_bond_atom_site_label_1");
+    const second = loop.tags.indexOf("_geom_bond_atom_site_label_2");
+    if (first < 0 || second < 0) continue;
+    const image1 = loop.tags.indexOf("_geom_bond_site_symmetry_1");
+    const image2 = loop.tags.indexOf("_geom_bond_site_symmetry_2");
+    const type = Math.max(loop.tags.indexOf("_geom_bond_type"), loop.tags.indexOf("_ccdc_geom_bond_type"));
+    const orders = new Map([["s", 1], ["d", 2], ["t", 3], ["single", 1], ["double", 2], ["triple", 3], ["1", 1], ["2", 2], ["3", 3]]);
+    for (const row of loop.rows) {
+      fileBonds.push({ sites: [row[first].value, row[second].value], images: [row[image1]?.value, row[image2]?.value],
+        order: orders.get(row[type]?.value.toLowerCase()) });
     }
   }
   const groupNumbers = GROUP_NUMBERS.flatMap((tag) => { const value = scalars.get(tag); return value ? [value.value] : []; });
@@ -312,7 +341,7 @@ function parseCif(text: string): CrystalDocument {
     if (!allowed.has(tag) && !/^_(?:audit_|publ_|chemical_name_|chemical_formula_|database_)/.test(tag)) warnings.add("unsupportedCif");
   }
   if (tokens.some((t) => NUMBER.test(t.value) && /\(\d+\)/.test(t.value))) warnings.add("uncertainty");
-  return { format: "cif", sourceText: text, source: { kind: "cif", cell, sites }, lattice, atoms,
+  return { format: "cif", sourceText: text, source: { kind: "cif", cell, sites }, lattice, atoms, symmetry, fileBonds,
     coordinateMode: fractional ? "direct" : "cartesian", warnings: [...warnings],
     editable: [...warnings].every((w) => w === "unspecifiedOccupancy") };
 }
@@ -354,25 +383,4 @@ export function serializeCrystal(document: CrystalDocument): string {
   }
   parts.push(document.sourceText.slice(cursor));
   return parts.join("");
-}
-
-export interface DisplayCrystalAtom {
-  readonly sourceIndex: number;
-  readonly image: Vector3;
-  readonly element: string;
-  readonly cartesian: Vector3;
-}
-
-/** 1x1x1 or 2x2x2 display; never feed these images back to the serializer. */
-export function crystalDisplayAtoms(document: CrystalDocument, repetitions: 1 | 2): DisplayCrystalAtom[] {
-  if (document.atoms.length * repetitions ** 3 > CRYSTAL_LIMITS.displayAtoms) throw new CrystalError("displayLimit");
-  const display: DisplayCrystalAtom[] = [];
-  for (let x = 0; x < repetitions; x++) for (let y = 0; y < repetitions; y++) for (let z = 0; z < repetitions; z++) {
-    document.atoms.forEach((atom, sourceIndex) => {
-      const f = atom.fractional;
-      display.push({ sourceIndex, image: [x, y, z], element: atom.element,
-        cartesian: fractionalToCartesian([f[0] + x, f[1] + y, f[2] + z], document.lattice) });
-    });
-  }
-  return display;
 }

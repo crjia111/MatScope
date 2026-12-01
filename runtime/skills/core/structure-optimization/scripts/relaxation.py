@@ -2,7 +2,7 @@
 from math import isfinite
 
 
-def optimize(atoms, *, fmax, steps, relax_cell, logfile=None):
+def optimize(atoms, *, fmax, steps, relax_cell, logfile=None, pressure=0):
     from ase.filters import FrechetCellFilter
     from ase.optimize import BFGS
 
@@ -10,7 +10,7 @@ def optimize(atoms, *, fmax, steps, relax_cell, logfile=None):
         raise ValueError("fmax must be positive and steps between 1 and 10000")
     initial_energy = float(atoms.get_potential_energy())
     initial_force = max_force(atoms)
-    target = FrechetCellFilter(atoms) if relax_cell else atoms
+    target = FrechetCellFilter(atoms, scalar_pressure=pressure) if relax_cell else atoms
     optimizer = BFGS(target, logfile=logfile)
     converged = bool(optimizer.run(fmax=fmax, steps=steps))
     final_force = max_force(atoms)

@@ -746,10 +746,21 @@ pub struct Snapshot {
     pub inputs: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approved_leases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_completion: Option<ThermalCompletion>,
     pub nodes: Vec<NodeExecution>,
     pub sequence: u64,
     pub created_at: u64,
     pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThermalCompletion {
+    pub session_id: String,
+    pub primary_agent: String,
+    #[serde(default)]
+    pub delivered: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

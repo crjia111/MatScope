@@ -31,7 +31,10 @@ literature evidence and task records. It owns orchestration and the final reply.
 - Include the dedicated experiment-planner's checked preparation proposal.
   Preserve direct published, analogue and proposed conditions and their gaps.
 - Use research-report's compose-research-report operation for the numeric and
-  provenance backbone. Add narrative only after checking it against those files.
+  provenance backbone. Deliver its report and checked attachments. Use the
+  experimental section only when requested. Keep audit records and reflection
+  separate from the report. Add narrative only after checking it against the
+  evidence.
   Use the current available literature reading tools to check cited claims.
 - Produce a bounded reflection: observed limitation or failure, supporting
   artifact, impact, and concrete next action. Distinguish an observation from a

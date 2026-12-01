@@ -1,7 +1,7 @@
 import { parseWorkflowDefinition } from "@ai4s/sdk";
 import { cloneElement, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FocusEvent, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowLeft, Bot, Box, Check, CheckCircle2, Clock, Copy, Cpu, FolderOpen, GitBranch, GitMerge, GripVertical, Layers, PanelLeftClose, PanelLeftOpen, Play, RefreshCw, Save, Search, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import type {
   WorkflowCapabilities, WorkflowClient, WorkflowControl, WorkflowDefinition, SavedWorkflow, WorkflowEvent,
@@ -203,6 +203,8 @@ function WorkflowWorkbench({ client, storageKey, workspace, workspacePicker }: {
   workspace: string;
   workspacePicker: WorkspacePickerProps;
 }) {
+  const navigate = useNavigate();
+  const [thermalGoal, setThermalGoal] = useState("");
   const { t } = useTranslation("pages");
   const [library, setLibrary] = useState<{ project: SavedWorkflow[]; builtin: SavedWorkflow[] }>({ project: [], builtin: [] });
   const [runs, setRuns] = useState<WorkflowSnapshot[]>([]);
@@ -927,6 +929,11 @@ function WorkflowWorkbench({ client, storageKey, workspace, workspacePicker }: {
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted">{run.goal}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                   <span className="break-all font-mono text-[11px]">{run.runId}</span>
+                  {run.thermalCompletion && (
+                    <Link className="text-accent hover:underline" to={`/live/${encodeURIComponent(run.thermalCompletion.sessionId)}`}>
+                      {t("workflows.openThermalConversation")}
+                    </Link>
+                  )}
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2/60 px-2 py-0.5 text-[11px] text-text">
                     <Cpu size={11} className="text-accent" aria-hidden={true} />
                     {t("workflows.engine", { engine: run.engine })}
@@ -1564,6 +1571,23 @@ function WorkflowWorkbench({ client, storageKey, workspace, workspacePicker }: {
             <div className="mx-auto grid max-w-[1440px] gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
               {/* Main Library Area */}
               <div className="min-w-0">
+                <form className="mb-4 space-y-2 rounded-card border border-border bg-surface p-4" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!thermalGoal.trim() || busy) return;
+                  void act(async () => {
+                    const sessionId = await client.beginThermalResearch(thermalGoal.trim());
+                    navigate(`/live/${encodeURIComponent(sessionId)}`);
+                  });
+                }}>
+                  <label htmlFor="thermal-research-goal" className="block text-sm font-medium text-text">
+                    {t("workflows.thermalResearchGoal")}
+                  </label>
+                  <textarea id="thermal-research-goal" maxLength={4000} className={inputClass} value={thermalGoal}
+                    onChange={(event) => setThermalGoal(event.target.value)} />
+                  <button type="submit" className={buttonClass} disabled={busy || !thermalGoal.trim()}>
+                    {t("workflows.beginThermalResearch")}
+                  </button>
+                </form>
                 <WorkflowLibrary
                   builtin={builtins}
                   project={library.project}

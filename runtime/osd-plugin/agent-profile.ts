@@ -17,7 +17,7 @@ type Agent = {
 };
 type Registration = { dispose(): Promise<void> };
 type Domain<Editor> = { transform(callback: (editor: Editor) => void): Promise<Registration>; reload(): Promise<void> };
-type Prompt = { readonly text: string };
+type Prompt = { readonly text: string; readonly skills?: readonly { id: string }[] };
 type Invocation = { readonly sessionID: string; readonly prompt: Prompt; readonly delivery: "queue" | "steer" };
 type Definition = { name: string; description?: string; execute(input: Invocation): Promise<void> };
 
@@ -232,6 +232,7 @@ export async function registerAgentProfile(ctx: AgentProfileContext, options: Ag
             ...input.prompt,
             sessionID: input.sessionID,
             text: command.template.replaceAll("$ARGUMENTS", () => input.prompt.text),
+            ...(command.name === "materials-workflow" ? { skills: [{ id: "materials-research" }] } : {}),
             delivery: input.delivery,
           });
         },

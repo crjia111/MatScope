@@ -235,6 +235,9 @@
     "interruptedTitle": "回合已中断"
   },
   "workflows": {
+    "thermalResearchGoal": "热导率材料研究目标",
+    "beginThermalResearch": "开始热导率材料研究",
+    "openThermalConversation": "打开研究会话",
     "title": "工作流",
     "description": "临时编排专家任务，预览并直接运行。只有主动保存，工作流才会进入项目库。",
     "workspace": "工作区",

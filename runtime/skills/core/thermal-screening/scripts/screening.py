@@ -1,6 +1,7 @@
 """Deterministic checks and target matching for 300 K lattice predictions."""
 import math
 import re
+import csv
 from pathlib import Path
 
 from common import file_identity, read_json, workspace_path
@@ -89,6 +90,8 @@ def check_candidate(candidate, required, excluded):
 
 
 def screen(manifest, *, rank=True):
+    if manifest.get("schema_version") == 2:
+        return screen_research(manifest, rank=rank)
     if manifest.get("schema_version") != 1:
         raise ValueError("Unsupported candidate manifest version")
     target = target_spec(manifest)
@@ -147,3 +150,148 @@ def screen(manifest, *, rank=True):
             "range_hit_count": len(in_range) if target["kind"] == "range" else None,
             "limitations": ["Predictions do not establish experimental performance, synthesizability, thermodynamic stability, or novelty.",
                             "Kappa-MTP is a separate sensitivity estimate, not a confidence interval."]}
+
+
+def target_distance(target, value):
+    if target["kind"] == "point":
+        return abs(value - target["value"])
+    return max(target["min"] - value, 0, value - target["max"])
+
+
+class ScreeningRejection(ValueError):
+    """A checked result failed a scientific criterion."""
+
+
+def research_evidence(row, brief):
+    if row.get("failure"):
+        raise ValueError(row["failure"])
+    if row.get("origin_type") != "generated":
+        raise ValueError("Database structures are comparison references")
+    generation_receipt = read_json(reference(row["generation_receipt"]))
+    if (generation_receipt.get("skill"), generation_receipt.get("operation"), generation_receipt.get("usable")) != (
+        "crystal-generation", "generate-crystals", True
+    ):
+        raise ValueError("A validated CrystaLLM execution receipt is required")
+    generation_ref = next(ref for ref in generation_receipt["artifacts"] if ref["path"].endswith("/generation.json"))
+    generation = read_json(reference(generation_ref))
+    if not any(item["candidate_id"] == row["candidate_id"] and item["structure"] == row["structure"]
+               for item in generation["structures"]):
+        raise ValueError("Candidate is absent from the CrystaLLM output")
+    if not set(brief["required_elements"]) <= set(row["elements"]) or set(brief.get("excluded_elements", [])) & set(row["elements"]):
+        raise ValueError("Candidate violates the approved element constraints")
+    original = file_identity(reference(row["structure"]))
+    relaxed = file_identity(reference(row["relaxed_structure"]))
+    relaxation = read_json(reference(row["relaxation"]))
+    force = relaxation.get("final_max_force_eV_A")
+    threshold = relaxation.get("fmax_eV_A")
+    if (relaxation.get("input_identity") != original or relaxation.get("structure_identity") != relaxed
+            or relaxation.get("converged") is not True or not finite(force) or force < 0
+            or not finite(threshold, positive=True) or force > threshold
+            or not relaxation.get("model_sha256")):
+        raise ValueError("Converged MatterSim relaxation evidence is required")
+    for stage, identity in (("original", original), ("relaxed", relaxed)):
+        novelty = read_json(reference(row[f"{stage}_novelty"]))
+        if (novelty.get("candidate_id") != row["candidate_id"] or novelty.get("stage") != stage
+                or novelty.get("structure") != identity or novelty.get("novelty_status") != "no_equivalent_found"
+                or novelty.get("matches") or novelty.get("gaps") or novelty.get("unverified_records")
+                or any(novelty.get("coverage", {}).get(source, {}).get("status") != "complete"
+                       for source in ("literature", "cod", "mp", "oqmd", "aflow"))):
+            raise ValueError(f"{stage.capitalize()} novelty assessment did not pass the literature and four-source check")
+        reference(novelty["manifest"])
+    phonon = read_json(reference(row["phonon"]))
+    if phonon.get("input_identity") != relaxed or phonon.get("status") != "completed":
+        raise ValueError("Sampled harmonic dispersion is missing or belongs to another structure")
+    with reference(phonon["csv_identity"]).open(encoding="utf-8-sig", newline="") as stream:
+        modes = [float(item["frequency_THz"]) for item in csv.DictReader(stream)]
+    if not modes or any(not finite(mode) for mode in modes):
+        raise ValueError("Sampled harmonic dispersion contains invalid or imaginary modes")
+    if any(mode < 0 for mode in modes):
+        raise ScreeningRejection("Sampled harmonic dispersion contains invalid or imaginary modes")
+    for name in (["hull", "free_energy_hull"] if brief.get("finite_temperature") else ["hull"]):
+        hull = read_json(reference(row[name]))
+        temperature = brief["temperature_K"] if name == "free_energy_hull" else 0
+        pressure = brief.get("pressure_GPa", 0) if name == "free_energy_hull" else 0
+        if (hull.get("candidate_id") != row["candidate_id"]
+                or hull.get("model_sha256") != relaxation["model_sha256"]
+                or hull.get("temperature_K") != temperature or hull.get("pressure_GPa") != pressure
+                or (name == "free_energy_hull" and hull.get("structure") != relaxed)
+                or (name == "hull" and hull.get("phases", [{}])[0].get("relaxation") !=
+                    row.get("zero_pressure_relaxation", row["relaxation"]))):
+            raise ValueError(f"Phase stability did not pass {name}")
+        reference(hull["manifest"])
+        for phase in hull["phases"]:
+            reference(phase["structure"])
+            reference(phase["relaxation"])
+        if hull.get("stable_on_hull") is False and finite(hull.get("energy_above_hull_eV_per_atom")):
+            raise ScreeningRejection(f"Phase stability did not pass {name}")
+        if hull.get("stable_on_hull") is not True:
+            raise ValueError(f"Phase stability did not pass {name}")
+    return relaxed, relaxation["model_sha256"]
+
+
+def eligible_structure(row, brief):
+    try:
+        research_evidence(row, brief)
+        return True
+    except (OSError, ValueError, TypeError, KeyError, StopIteration):
+        return False
+
+
+def screen_research(manifest, *, rank):
+    temperature = manifest["temperature_K"]
+    target = target_spec({**manifest, "temperature_K": 300})
+    if not finite(temperature, positive=True):
+        raise ValueError("A finite positive transport temperature is required")
+    limit = manifest.get("transport_limit", 3)
+    if type(limit) is not int or not 1 <= limit <= 3:
+        raise ValueError("Transport limit must be from 1 to 3")
+    rows, shortlist, leads, evidence_gap_ids = [], [], [], []
+    for row in manifest["candidates"]:
+        if row.get("origin_type") != "generated":
+            continue
+        record = {key: row.get(key) for key in ("candidate_id", "formula", "origin_type", "structure",
+                  "relaxed_structure", "original_novelty", "relaxed_novelty", "phonon", "hull",
+                  "free_energy_hull", "transport", "prediction")}
+        try:
+            relaxed, model = research_evidence(row, manifest)
+            if temperature == 300:
+                prediction = read_json(reference(row["prediction"]))
+                if not any(p.get("method") == "kappa_p" and p.get("temperature_K") == 300
+                           and p.get("input_identity") == relaxed
+                           and finite(p.get("thermal_conductivity_W_mK"), positive=True)
+                           for p in prediction["rows"]):
+                    raise ValueError("Required 300 K AI4Kappa screening is missing")
+            if row.get("transport_budget_exhausted") and row.get("transport") is None:
+                raise ScreeningRejection("Candidate was outside the approved transport budget")
+            transport = read_json(reference(row["transport"]))
+            value = transport["thermal_conductivity_W_mK"]
+            if (transport.get("method") != "phono3py_rta" or transport.get("temperature_K") != temperature
+                    or transport.get("input_identity") != relaxed or transport.get("unit") != "W/(m K)"
+                    or transport.get("model_sha256") != model or transport.get("converged") is not True
+                    or not finite(value, positive=True)):
+                raise ValueError("Converged MatterSim–Phono3py transport for this structure and temperature is required")
+            distance = target_distance(target, value)
+            in_scope = (distance == 0 if target["kind"] == "range" else
+                        distance <= target.get("tolerance", float("inf")))
+            record.update(thermal_conductivity_W_mK=value, distance_W_mK=distance,
+                          validation="eligible" if in_scope else "conditional",
+                          reason=None if in_scope else "Computed conductivity falls outside the target")
+            (shortlist if in_scope else leads).append(record)
+        except (OSError, ValueError, TypeError, KeyError, StopIteration) as error:
+            reason = str(error) if not isinstance(error, KeyError) else f"Required evidence is missing: {error.args[0]}"
+            excluded = bool(row.get("failure") and "matches" in row["failure"])
+            if not (excluded or isinstance(error, ScreeningRejection)):
+                evidence_gap_ids.append(row["candidate_id"])
+            record.update(validation="excluded" if excluded else "unresolved", reason=reason)
+        rows.append(record)
+    if rank:
+        shortlist.sort(key=lambda row: (row["distance_W_mK"], row["candidate_id"]))
+        leads.sort(key=lambda row: (row["distance_W_mK"], row["candidate_id"]))
+    return {"schema_version": 2, "status": "completed", "ranking_method": "phono3py_rta",
+            "temperature_K": temperature, "target": target, "unit": "W/(m K)", "candidates": rows,
+            "shortlist": shortlist[:limit], "generated_alternatives": leads[:1],
+            "unresolved": [row for row in rows if row["validation"] != "eligible"], "evidence_gap_ids": evidence_gap_ids,
+            "references": manifest.get("references", []), "limitations": [
+                "Novelty is limited to the recorded literature and database search scope.",
+                "Conductivity and stability describe the selected model, convergence tests and phase references."
+            ]}

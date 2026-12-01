@@ -235,6 +235,9 @@
     "interruptedTitle": "Turn unterbrochen"
   },
   "workflows": {
+    "thermalResearchGoal": "Forschungsziel zur Wärmeleitfähigkeit",
+    "beginThermalResearch": "Materialforschung zur Wärmeleitfähigkeit starten",
+    "openThermalConversation": "Forschungsgespräch öffnen",
     "title": "Workflows",
     "description": "Compose a temporary expert workflow, preview it, and run it directly. Workflows enter the project library only when you save.",
     "workspace": "Workspace",

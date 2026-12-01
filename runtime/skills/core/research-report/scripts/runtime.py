@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from runtime_assets import option, prepare
-from common import PROJECT_ROOT, workspace_path, write_json, write_text, operation_output_dir, redact
+from common import PROJECT_ROOT, workspace_path, write_json, write_text, operation_output_dir, read_json, redact
 
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
@@ -131,7 +131,7 @@ def main():
         if credential and not os.getenv(credential):
             raise ValueError("Configure " + credential + " for the selected source")
 
-    path_flags = {"--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures"}
+    path_flags = {"--input", "--papers", "--manifest", "--plan", "--evidence", "--screening", "--brief", "--relaxation", "--catalog", "--index-dir", "--output", "--workflow", "--plans", "--reflection", "--known-structures", "--phonons", "--literature", "--literature-review", "--attachment", "--report-json"}
     current_flag = None
     for item in business:
         if item.startswith("--"):
@@ -167,7 +167,14 @@ def main():
     output = operation_output_dir()
     write_text(output / "stdout.log", redact(result.stdout))
     write_text(output / "stderr.log", redact(result.stderr))
-    write_json(output / "execution.json", {"status": "succeeded" if result.returncode == 0 else "failed",
+    status = "succeeded" if result.returncode == 0 else "failed"
+    if result.returncode == 3:
+        try:
+            if read_json(output / "result.json").get("status") == "partial":
+                status = "partial"
+        except (OSError, ValueError):
+            pass
+    write_json(output / "execution.json", {"status": status,
                "run_id": os.getenv("SCIMESH_RUN_ID"), "started_at": started,
                "ended_at": int(time.time() * 1000), "exit_code": result.returncode,
                "environment": environment_fingerprint(python)})

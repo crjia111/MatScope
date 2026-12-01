@@ -1,13 +1,15 @@
-import { Children, createContext, useContext, useEffect, useMemo, useState } from "react";
+import { Children, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Options as ReactMarkdownOptions } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
+import type { FileRoot } from "@ai4s/shared";
 import { cn } from "@/lib/cn";
 import { HSCROLL_ATTR } from "@/lib/wheelChain";
-import { openExternal } from "@/lib/tauri";
-import { activateLink, cleanPath, linkCandidates, looksLikePath, resolveLink, type LinkTarget } from "@/lib/links";
+import { isTauri, openExternal } from "@/lib/tauri";
+import { previewUrl } from "@/lib/artifactFile";
+import { activateLink, cleanPath, linkCandidates, looksLikePath, openInApp, resolveLink, type LinkTarget } from "@/lib/links";
 
 /** Two contexts render markdown: chat bubbles (theme colors, compact) and the
  *  file-preview "paper" (document-neutral black-on-white, editorial scale —
@@ -104,11 +106,62 @@ function pluginsFor(markdown: string): Plugins {
   return markdown.includes("$") ? MATH_PLUGINS : PLAIN_PLUGINS;
 }
 
+type DocumentLocation = { path: string; root?: FileRoot; directory?: string };
+
+function reportAttachment(location: DocumentLocation | undefined, href?: string) {
+  if (!location || !href || !/^(?:\.\/)?(?:figures\/[\w-]+\.png|structures\/[\w-]+\.(?:cif|json))$/i.test(href)) {
+    return undefined;
+  }
+  const { path, root, directory } = location;
+  if (root && root !== "base" && root !== "workspace") return undefined;
+  const normalized = path.replace(/\\/g, "/");
+  const segments = normalized.split("/");
+  if (normalized.includes(":") || segments.some((part) => part === ".." || part === "")) return undefined;
+  return { path: [...segments.slice(0, -1), href.replace(/^\.\//, "")].join("/"), root, directory };
+}
+
+function useAttachmentUrl({ path, root, directory }: DocumentLocation) {
+  const identity = JSON.stringify([path, root, directory]);
+  const [loaded, setLoaded] = useState<{ identity: string; url: string | null }>();
+  useEffect(() => {
+    let active = true;
+    void previewUrl(path, root, directory).then(
+      (url) => { if (active) setLoaded({ identity, url }); },
+      () => { if (active) setLoaded({ identity, url: null }); },
+    );
+    return () => { active = false; };
+  }, [identity, path, root, directory]);
+  return loaded?.identity === identity ? loaded.url : null;
+}
+
+function ReportImage({ location, alt }: { location: DocumentLocation; alt?: string }) {
+  const url = useAttachmentUrl(location);
+  return url ? <img src={url} alt={alt} className="h-auto max-w-full" /> : <span>{alt}</span>;
+}
+
+function ReportLink({ location, children, className }: {
+  location: DocumentLocation;
+  children: ReactNode;
+  className: string;
+}) {
+  const url = useAttachmentUrl(location);
+  return (
+    <a href={url ?? undefined} target="_blank" rel="noopener noreferrer" className={className} onClick={(event) => {
+      if (isTauri && url) {
+        event.preventDefault();
+        openInApp({ kind: "path", path: location.path, root: location.root ?? "workspace",
+          isDir: false, display: location.path });
+      }
+    }}>{children}</a>
+  );
+}
+
 export function MarkdownViewer({
   children,
   className,
   variant = "chat",
   links = false,
+  documentLocation,
 }: {
   children: string;
   className?: string;
@@ -117,6 +170,7 @@ export function MarkdownViewer({
    *  the link menu on click — see lib/links. Answers only: a document preview
    *  keeps plain links. */
   links?: boolean;
+  documentLocation?: DocumentLocation;
 }) {
   const s = STYLES[variant];
   const folder = useContext(LinkFolder);
@@ -134,7 +188,10 @@ export function MarkdownViewer({
         {...plugins}
         components={{
           p: ({ children }) => <p className={s.p}>{links ? linkifyChildren(children) : children}</p>,
-          a: ({ children, href }) => (
+          a: ({ children, href }) => {
+            const attachment = reportAttachment(documentLocation, href);
+            if (attachment) return <ReportLink location={attachment} className={s.a}>{children}</ReportLink>;
+            return (
             <a
               href={href}
               className={s.a}
@@ -158,7 +215,13 @@ export function MarkdownViewer({
             >
               {children}
             </a>
-          ),
+            );
+          },
+          img: ({ src, alt }) => {
+            const attachment = reportAttachment(documentLocation, src);
+            if (attachment && !attachment.path.toLowerCase().endsWith(".png")) return <span>{alt}</span>;
+            return attachment ? <ReportImage location={attachment} alt={alt} /> : <img src={src} alt={alt} />;
+          },
           code: ({ children }) =>
             links && typeof children === "string" ? (
               <LinkCode className={s.code}>{children}</LinkCode>

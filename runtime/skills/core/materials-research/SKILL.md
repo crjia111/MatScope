@@ -31,6 +31,20 @@ shared memory, local checkpoints, and final synthesis.
 
 ## Element-driven thermal targets
 
+In MatScope use `start_thermal_research` immediately after establishing the
+research brief for an integrated thermal-conductivity goal. Supply a literature
+query, required elements, candidate formulas where justified, competing phase
+formulas, and a conductivity point or range in W/(m K). Record explicit
+temperature, pressure, budgets and experiment intent. Set `report_language`
+to `zh` or `en` according to the requested report language or the language
+of the request. Set `report_archive` only when the user requests a ZIP or
+packaged delivery. The workflow host runs
+the fixed operations and returns the checked recommendation list to the
+originating primary conversation. Give the conclusion, relevant evidence gaps
+and links to the report stage's `delivery_files`. Preserve an empty formal
+recommendation list. The procedure below describes the legacy direct
+route for targets outside the host workflow.
+
 For a request to recommend materials from elements and a conductivity target,
 use five specialists: literature-researcher, materials-data (candidate discovery
 and generation), materials-simulation, experiment-planner, research-synthesizer.

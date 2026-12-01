@@ -27,6 +27,7 @@ import {
   patchComposedWorkflow,
   runComposedWorkflow,
   saveComposedWorkflow,
+  startThermalResearch,
   validateComposedWorkflow,
   workflowControlTool,
   workflowInspectTool,
@@ -73,6 +74,41 @@ export default Plugin.define({
     };
 
     await ctx.tool.transform((editor: any) => {
+      editor.add({
+        name: "start_thermal_research",
+        description: "Submit a validated brief for the fixed thermal conductivity materials research workflow. Intended for the initiating primary agent after loading materials-research.",
+        input: { type: "object", properties: {
+          query: { type: "string" }, required_elements: { type: "array", items: { type: "string" } },
+          excluded_elements: { type: "array", items: { type: "string" } },
+          formulas: { type: "array", items: { type: "string" } },
+          reference_formulas: { type: "array", items: { type: "string" } },
+          target: { type: "object", properties: { kind: { enum: ["point", "range"] },
+            value: { type: "number" }, tolerance: { type: "number" },
+            min: { type: "number" }, max: { type: "number" } }, required: ["kind"], additionalProperties: false },
+          temperature_k: { type: "number" }, pressure_gpa: { type: "number" },
+          finite_temperature: { type: "boolean" }, known_limit: { type: "integer" },
+          generated_limit: { type: "integer" }, transport_limit: { type: "integer" },
+          experiment: { type: "boolean" },
+          report_language: { enum: ["en", "zh"] },
+          report_archive: { type: "boolean" },
+        }, required: ["query", "required_elements", "target"], additionalProperties: false },
+        options: { codemode: false },
+        execute: async (brief: unknown, context: ToolContext) => {
+          const profile = process.env.OPENCODE_CONFIG_DIR;
+          const skill = scienceCatalog.get("materials-research");
+          if (!profile || !skill || await realpath(skill) !== await realpath(join(profile, "skills", "materials-research", "SKILL.md"))) {
+            throw new Error("The bundled materials-research guide is not available");
+          }
+          const assert = (action: string, resources: string[]) => ctx.permission.assert({
+            sessionID: context.sessionID, agent: context.agent,
+            source: { type: "tool", messageID: context.messageID, id: context.id }, action, resources, save: [],
+          });
+          await assert("skill", ["materials-research"]);
+          await assert("workflow_run", ["Thermal conductivity materials research"]);
+          const guide = await readFile(skill, "utf8");
+          return { content: [{ type: "text", text: await startThermalResearch(await workspaceOf(context.sessionID), context, guide, brief) }] };
+        },
+      });
       editor.add({
         name: "matscope_validation",
         description: "An inert model compatibility fixture. Returns READY without any external effects.",

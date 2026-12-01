@@ -1124,15 +1124,27 @@ fn agent_send_limited(req: &Request, ctx: &Ctx, rest: &str) -> bool {
 
 fn check_workflow_origin(req: &Request, ctx: &Ctx, operation: &str) -> Result<(), (u16, String)> {
     let Some(origin) = req.header("x-osd-origin-session").filter(|o| !o.is_empty()) else {
+        if operation == "startThermalResearch" {
+            return Err((403, "Thermal research must be dispatched by its primary session".into()));
+        }
         return Ok(());
     };
+    if operation == "beginThermalResearch" {
+        return Err((403, "Agent sessions cannot create new primary thermal research conversations".into()));
+    }
+    if operation == "startThermalResearch" {
+        let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
+        if body.pointer("/input/sessionId").and_then(serde_json::Value::as_str) != Some(origin) {
+            return Err((403, "Thermal research completion belongs to the originating session".into()));
+        }
+    }
     if matches!(operation, "installEngine" | "setDefaultEngine") {
         return Err((
             403,
             "Agent sessions cannot install or switch workflow engines".into(),
         ));
     }
-    if matches!(operation, "start" | "startTemporary" | "fork") {
+    if matches!(operation, "start" | "startTemporary" | "startThermalResearch" | "fork") {
         if let Ok(session) = upstream_json(upstream_get(
             ctx,
             &format!("/api/session/{}", enc(origin)),

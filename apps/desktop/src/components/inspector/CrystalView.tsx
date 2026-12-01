@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AtomSpec, GLViewer } from "3dmol";
 import { useTranslation } from "react-i18next";
 import {
-  CRYSTAL_LIMITS, CrystalError, cartesianToFractional, cellFromLattice, crystalDisplayAtoms,
+  CrystalError, cartesianToFractional, cellFromLattice,
   crystalNumber, crystalVolume, fractionalToCartesian, latticeFromCell, parseCrystal,
   serializeCrystal, validateLattice,
   type CoordinateMode, type CrystalDocument, type CrystalIssue, type Lattice, type Vector3,
 } from "@/lib/crystal";
+import { CrystalScene } from "./CrystalScene";
 
 export interface CrystalViewProps {
   filename: string;
@@ -45,6 +45,7 @@ function CrystalEditor({ filename, text, onSave, saving = false }: CrystalViewPr
   const [formVersion, setFormVersion] = useState(0);
   const [uncommitted, setUncommitted] = useState(false);
   const pendingText = useRef<string | null>(null);
+  const siteTable = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
   const alive = useRef(true);
   const incoming = useRef(text);
@@ -221,13 +222,21 @@ function CrystalEditor({ filename, text, onSave, saving = false }: CrystalViewPr
           <span>{t("crystal.rows", { start: pageStart + 1, end: Math.min(pageStart + 100, doc.atoms.length), total: doc.atoms.length })}</span>
           <button type="button" className={buttonClass} disabled={pageStart + 100 >= doc.atoms.length} onClick={() => setSelected(pageStart + 100)}>{t("crystal.next")}</button>
         </div>
-        <div className="max-h-64 overflow-auto">
+        <div ref={siteTable} className="max-h-64 overflow-auto">
           <table className="w-full text-left text-xs" aria-label={t("crystal.atomTable")}>
             <thead className="sticky top-0 bg-surface"><tr>{TABLE_COLUMNS.map((key) => <th key={key} className="px-2 py-1">{t(`crystal.${key}`)}</th>)}</tr></thead>
             <tbody>{doc.atoms.slice(pageStart, pageStart + 100).map((a, row) => {
               const index = pageStart + row;
               const p = mode === "direct" ? a.fractional : fractionalToCartesian(a.fractional, doc.lattice);
-              return <tr key={index} aria-selected={index === selected} className={index === selected ? "bg-surface-2" : ""}>
+              return <tr key={index} aria-selected={index === selected} ref={index === selected ? (row) => {
+                const table = siteTable.current;
+                if (!row || !table) return;
+                const rowRect = row.getBoundingClientRect();
+                const tableRect = table.getBoundingClientRect();
+                const headerHeight = table.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+                if (rowRect.top < tableRect.top + headerHeight) table.scrollTop += rowRect.top - tableRect.top - headerHeight;
+                else if (rowRect.bottom > tableRect.bottom) table.scrollTop += rowRect.bottom - tableRect.bottom;
+              } : undefined} className={index === selected ? "bg-surface-2" : ""}>
                 <td className="px-2 py-1"><button type="button" className={buttonClass} aria-pressed={index === selected} onClick={() => setSelected(index)}>{index + 1}</button></td>
                 <td className="px-2 py-1">{a.element}</td><td className="whitespace-nowrap px-2 py-1 font-mono">{p.map((n) => Number(n.toFixed(5))).join(", ")}</td>
                 <td className="px-2 py-1">{a.occupancy === null ? t("crystal.unspecified") : a.occupancy}</td>
@@ -253,87 +262,4 @@ function NumericField({ value, label, onCommit, onInvalid, onDraft }: { value: n
   return <input className={inputClass} aria-label={label} inputMode="decimal" value={draft}
     onChange={(event) => { setDraft(event.target.value); onDraft(event.target.value !== initial); }} onBlur={commit}
     onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { discard.current = true; setDraft(initial); event.currentTarget.blur(); } }} />;
-}
-
-function CrystalScene({ document: doc, selected, onSelect, filename }: { document: CrystalDocument; selected: number; onSelect: (index: number) => void; filename: string }) {
-  const { t } = useTranslation("inspector");
-  const container = useRef<HTMLDivElement>(null);
-  const viewerRef = useRef<GLViewer | null>(null);
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
-  const [repetitions, setRepetitions] = useState<1 | 2>(1);
-  const [error, setError] = useState<string | null>(null);
-  const [rendering, setRendering] = useState(true);
-  const canRepeat = doc.atoms.length * 8 <= CRYSTAL_LIMITS.displayAtoms;
-  const effectiveRepetitions = canRepeat ? repetitions : 1;
-  const display = useMemo(() => crystalDisplayAtoms(doc, effectiveRepetitions), [doc, effectiveRepetitions]);
-  useEffect(() => { if (!canRepeat) setRepetitions(1); }, [canRepeat]);
-  useEffect(() => {
-    const node = container.current;
-    return () => { viewerRef.current?.clear(); viewerRef.current = null; node?.replaceChildren(); };
-  }, []);
-  useEffect(() => {
-    const node = container.current;
-    if (!node) return;
-    let cancelled = false;
-    let viewer: GLViewer | null = null;
-    setRendering(true);
-    setError(null);
-    void (async () => {
-      try {
-        const canvas = window.document.createElement("canvas");
-        if (!(canvas.getContext("webgl2") ?? canvas.getContext("webgl"))) throw new Error(t("crystal.webglUnavailable"));
-        const mol = await import("3dmol");
-        if (cancelled) return;
-        // Reuse the context across edits and periodic-copy changes.
-        viewer = viewerRef.current ?? mol.createViewer(node, { backgroundColor: "white" });
-        viewerRef.current = viewer;
-        viewer.clear();
-        const model = viewer.addModel();
-        model.addAtoms(display.map((a, i) => ({ elem: a.element, x: a.cartesian[0], y: a.cartesian[1], z: a.cartesian[2], serial: i, index: i,
-          properties: { sourceIndex: a.sourceIndex } })));
-        viewer.setStyle({}, { sphere: { colorscheme: "Jmol", radius: 0.25 } });
-        viewer.setStyle({ properties: { sourceIndex: selectedRef.current } }, { sphere: { color: "#f59e0b", radius: 0.35 } });
-        // Explicit source mapping makes selecting an image select the original site.
-        viewer.setClickable({}, true, (atom: AtomSpec) => {
-          const index: unknown = atom.properties?.sourceIndex;
-          if (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < doc.atoms.length) onSelect(index);
-        });
-        const corners: Vector3[] = [];
-        for (let x = 0; x <= 1; x++) for (let y = 0; y <= 1; y++) for (let z = 0; z <= 1; z++) corners.push([x, y, z]);
-        const point = (p: Vector3) => { const [x, y, z] = fractionalToCartesian(p, doc.lattice); return { x, y, z }; };
-        corners.forEach((a, i) => corners.slice(i + 1).forEach((b) => {
-          if (a.filter((n, axis) => n !== b[axis]).length === 1) viewer?.addLine({ start: point(a), end: point(b), color: "#64748b" });
-        }));
-        viewer.zoomTo(); viewer.render();
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
-      } finally { if (!cancelled) setRendering(false); }
-    })();
-    return () => { cancelled = true; };
-  }, [doc, display, onSelect, t]);
-  useEffect(() => {
-    const viewer = viewerRef.current;
-    if (!viewer || rendering) return;
-    viewer.setStyle({}, { sphere: { colorscheme: "Jmol", radius: 0.25 } });
-    viewer.setStyle({ properties: { sourceIndex: selected } }, { sphere: { color: "#f59e0b", radius: 0.35 } });
-    viewer.render();
-  }, [selected, rendering]);
-  useEffect(() => {
-    const node = container.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => { viewerRef.current?.resize(); viewerRef.current?.render(); });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return <div className="relative min-h-[260px] shrink-0 border-b border-border bg-white">
-    <div ref={container} className="absolute inset-0" aria-label={t("crystal.viewer", { filename })} />
-    <div className="absolute left-2 top-2 flex flex-wrap items-center gap-2 rounded-input border border-border bg-surface/95 p-1 text-xs text-text">
-      <label>{t("crystal.periodicCopies")} <select value={repetitions} className={inputClass} onChange={(event) => setRepetitions(event.target.value === "2" ? 2 : 1)}>
-        <option value="1">{t("crystal.singleCell")}</option><option value="2" disabled={!canRepeat}>{t("crystal.supercell")}</option>
-      </select></label>
-      <button type="button" className={buttonClass} onClick={() => { viewerRef.current?.zoomTo(); viewerRef.current?.render(); }}>{t("crystal.resetView")}</button>
-    </div>
-    <p className="pointer-events-none absolute bottom-2 left-2 right-2 rounded-input bg-surface/95 px-2 py-1 text-xs text-muted">{rendering ? t("crystal.rendering") : error ?? t("crystal.displayAtoms", { count: display.length })}</p>
-  </div>;
 }

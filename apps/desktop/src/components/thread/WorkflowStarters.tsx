@@ -9,6 +9,7 @@ export interface WorkflowStarter {
   /** Sent to the agent as-is — content, not UI copy, so it is never translated.
    *  The card's display title/description live in `session:starters.<id>.*`. */
   prompt: string;
+  command?: string;
   /** Side effect to run before sending the prompt (e.g. install example files). */
   prepare?: () => Promise<void>;
 }
@@ -45,10 +46,12 @@ export const WORKFLOW_STARTERS: WorkflowStarter[] = [
   {
     id: "materials-research",
     icon: <Layers3 size={17} strokeWidth={1.75} />,
+    command: "materials-workflow",
     prompt:
       "Coordinate a materials research workflow for my question. Search and assess relevant literature, " +
       "retrieve or generate candidate structures, run only supported calculations on validated inputs, and " +
-      "produce an evidence-linked report. Keep database records, generated candidates, calculations and " +
+      "produce an evidence-linked report. For an integrated thermal-conductivity goal, load materials-research, " +
+      "collect the research constraints and use start_thermal_research. Keep database records, generated candidates, calculations and " +
       "limitations separate; record actual artifacts and never fabricate a structure, run or source.",
   },
 ];
@@ -62,7 +65,7 @@ export function WorkflowStarters({
   onPick,
   showCards = true,
 }: {
-  onPick: (prompt: string) => void;
+  onPick: (prompt: string, command?: string) => void;
   /** False when the pane is too short for the cards (a stacked split): only
    *  the invitation stays, and nothing makes the welcome scroll. */
   showCards?: boolean;
@@ -113,7 +116,8 @@ export function WorkflowStarters({
                     );
                     return;
                   }
-                  onPick(s.prompt);
+                  if (s.command) onPick(s.prompt, s.command);
+                  else onPick(s.prompt);
                 })();
               }}
               className="group flex w-full items-center gap-3.5 border-t border-border px-4 py-3.5 text-left transition-colors first:border-t-0 hover:bg-surface-2"

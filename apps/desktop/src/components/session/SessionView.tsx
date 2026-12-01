@@ -1227,7 +1227,13 @@ export function SessionView({
               handlers={handlers}
               sessionDir={sessionDir ?? undefined}
               contextLimit={contextLimit}
-              onSend={onSend}
+              onStarter={(prompt, command) => {
+                if (!acp && command && commands.some((entry) => entry.name === command)) {
+                  void onRunCommand(command, prompt);
+                } else {
+                  void onSend(prompt);
+                }
+              }}
               onOpenSession={onOpenSession}
               roomForStarters={roomForStarters}
             />
@@ -1534,7 +1540,7 @@ function ThreadColumn({
   handlers,
   sessionDir,
   contextLimit,
-  onSend,
+  onStarter,
   onOpenSession,
   roomForStarters,
 }: {
@@ -1551,7 +1557,7 @@ function ThreadColumn({
   handlers: BlockHandlers;
   sessionDir: string | undefined;
   contextLimit: number | undefined;
-  onSend: (text: string, attachments?: string[]) => Promise<void>;
+  onStarter: (prompt: string, command?: string) => void;
   onOpenSession: (id: string) => void;
   roomForStarters: boolean;
 }) {
@@ -1593,7 +1599,7 @@ function ThreadColumn({
   return (
     <>
       {connected && isEmpty && !eid && !clearedFrom && !webReadOnly && (
-        <WorkflowStarters onPick={(p) => void onSend(p)} showCards={roomForStarters} />
+        <WorkflowStarters onPick={onStarter} showCards={roomForStarters} />
       )}
       {clearedFrom && (
         <ClearedHistory from={clearedFrom} connected={connected} handlers={handlers} onOpen={onOpenSession} />

@@ -7,10 +7,11 @@ import ja from "../i18n/locales/ja/inspector.json";
 import ko from "../i18n/locales/ko/inspector.json";
 import zh from "../i18n/locales/zh-Hans/inspector.json";
 import {
-  CRYSTAL_LIMITS, CrystalError, cartesianToFractional, cellFromLattice, crystalDisplayAtoms,
+  CRYSTAL_LIMITS, CrystalError, cartesianToFractional, cellFromLattice,
   crystalNumber, crystalVolume, fractionalToCartesian, isCrystalFile, latticeFromCell,
   parseCrystal, serializeCrystal, type CrystalDocument, type CrystalIssue, type Vector3,
 } from "./crystal";
+import { crystalConnections, crystalRenderBasis, crystalScene } from "./crystalScene";
 
 const POSCAR = "Skew cell\n2\n2 0 0\n1 2 0\n0.5 0.3 3\nSi O\n1 1\nSelective dynamics\nDirect\n0.1 0.2 0.3 T F T # site\n0.5 0.5 0.5 F F F\n";
 const CIF = `# source header
@@ -183,6 +184,12 @@ describe("CIF roundtrips and semantic protection", () => {
     const text = CIF.replace("_space_group_IT_number 1\n", "").replace("_space_group_name_H-M_alt 'P 1'\n", "").replace("loop_\n_space_group_symop_id\n_space_group_symop_operation_xyz\n1 'x,y,z'\n", "");
     expect(parseCrystal("s.cif", text).warnings).toContain("unknownSymmetry");
   });
+  it("keeps a CIF read-only when a second symmetry field declares a nonidentity operation", () => {
+    const text = `${CIF}\n_symmetry_equiv_pos_as_xyz '-x,-y,-z'\n`;
+    const doc = parseCrystal("mixed-symmetry.cif", text);
+    expect(doc.warnings).toContain("unknownSymmetry");
+    expectIssue(() => serializeCrystal(doc), "readOnly");
+  });
   it("rejects malformed loops, duplicate tags and absent atom positions", () => {
     expectIssue(() => parseCrystal("s.cif", CIF.replace("O1 O 0.4 0.5 0.6 1", "O1 O 0.4")), "invalidCif");
     expectIssue(() => parseCrystal("s.cif", CIF + "_cell_length_a 4\n"), "invalidCif");
@@ -195,18 +202,74 @@ describe("CIF roundtrips and semantic protection", () => {
   });
 });
 
-describe("display copies", () => {
-  it("maps all images to source sites and never expands serialized atom counts", () => {
+describe("crystal preview geometry", () => {
+  it("maps periodic copies to source sites and keeps them out of serialization", () => {
     const doc = parseCrystal("POSCAR", POSCAR);
-    const images = crystalDisplayAtoms(doc, 2);
+    const basis = crystalRenderBasis(doc);
+    const images = crystalScene(doc, basis.sites, [], 2);
     expect(images).toHaveLength(16);
     expect(images.filter((a) => a.sourceIndex === 0)).toHaveLength(8);
     expect(images[14].image).toEqual([1, 1, 1]);
     expectVector(images[14].cartesian, fractionalToCartesian([1.1, 1.2, 1.3], doc.lattice));
     expect(parseCrystal("POSCAR", serializeCrystal(doc)).atoms).toHaveLength(2);
+    expectIssue(() => crystalScene(doc, Array.from({ length: 1501 }, () => basis.sites[0]), [], 2), "displayLimit");
   });
-  it("refuses a display expansion beyond its cap instead of truncating", () => {
-    const doc = parseCrystal("POSCAR", POSCAR);
-    expectIssue(() => crystalDisplayAtoms({ ...doc, atoms: Array.from({ length: 1501 }, () => doc.atoms[0]) }, 2), "displayLimit");
+
+  it.each([
+    ["rock salt", "0 2.82 2.82\n2.82 0 2.82\n2.82 2.82 0", "Na Cl", "1 1", "0 0 0\n0.5 0.5 0.5", 0.1, 6],
+    ["diamond", "0 1.785 1.785\n1.785 0 1.785\n1.785 1.785 0", "C", "2", "0 0 0\n0.25 0.25 0.25", 0.1, 4],
+    ["cesium chloride", "4.2 0 0\n0 4.2 0\n0 0 4.2", "Cs Cl", "1 1", "0 0 0\n0.5 0.5 0.5", 0.01, 8],
+  ] as const)("finds the reference coordination shell of %s across periodic images", (_name, lattice, elements, counts, positions, tolerance, count) => {
+    const doc = parseCrystal("POSCAR", `Structure\n1\n${lattice}\n${elements}\n${counts}\nDirect\n${positions}\n`);
+    const basis = crystalRenderBasis(doc);
+    const graph = crystalConnections(doc, basis, "neighbors", tolerance);
+    const singleCell = crystalScene(doc, basis.sites, graph.edges, 1, true);
+    expect(singleCell[0].bonds).toHaveLength(count);
+    expect(graph.edges.every((edge) => edge.order === undefined)).toBe(true);
+    expect(new Set(singleCell[0].bonds).size).toBe(count);
+  });
+
+  it("uses the skewed lattice metric to find the nearest periodic image", () => {
+    const doc = parseCrystal("POSCAR", "Skewed\n1\n4 0 0\n3.8 1 0\n0 0 10\nNa Cl\n1 1\nDirect\n0 0 0\n0.49 0.49 0\n");
+    const graph = crystalConnections(doc, crystalRenderBasis(doc), "neighbors", 0.01);
+    expect(graph.edges).toHaveLength(1);
+    expect(graph.edges[0].image).toEqual([0, -1, 0]);
+    expect(graph.edges[0].distance).toBeCloseTo(Math.hypot(0.022, 0.51), 6);
+  });
+
+  it("expands explicit CIF symmetry and deduplicates special positions for display", () => {
+    const text = CIF.replace("_space_group_IT_number 1", "_space_group_IT_number 2")
+      .replace("1 'x,y,z'", "1 'x,y,z'\n2 '-x,-y,-z'")
+      .replace("0.4 0.5 0.6", "0 0 0");
+    const doc = parseCrystal("symmetry.cif", text);
+    const basis = crystalRenderBasis(doc);
+    expect(basis.expanded).toBe(true);
+    expect(basis.sites.map((site) => site.sourceIndex)).toEqual([0, 1, 0]);
+    expect(basis.sites[2]).toMatchObject({ symmetryId: "2", fractional: [0.9, 0.8, 0.7] });
+    expectIssue(() => serializeCrystal(doc), "readOnly");
+    const malformed = parseCrystal("symmetry.cif", text.replace("-x,-y,-z", "x+y,y,z"));
+    expect(crystalRenderBasis(malformed)).toMatchObject({ canExpand: false, expanded: false, sites: [expect.anything(), expect.anything()] });
+  });
+
+  it("preserves labeled CIF bonds, orders and explicit image offsets", () => {
+    const extra = "loop_\n_geom_bond_atom_site_label_1\n_geom_bond_atom_site_label_2\n_geom_bond_site_symmetry_2\n_ccdc_geom_bond_type\nSi1 O1 1_655 D\nO1 Si1 1_455 D\n";
+    const doc = parseCrystal("bond.cif", CIF + extra);
+    const basis = crystalRenderBasis(doc);
+    const graph = crystalConnections(doc, basis, "neighbors");
+    expect(graph.source).toBe("file");
+    expect(graph.edges).toEqual([expect.objectContaining({ from: 0, to: 1, image: [1, 0, 0], order: 2 })]);
+    expect(crystalScene(doc, basis.sites, graph.edges, 1)[0].bonds).toEqual([]);
+    const view = crystalScene(doc, basis.sites, graph.edges, 1, true);
+    expect(view[view[0].bonds[0]]).toMatchObject({ sourceIndex: 1, image: [1, 0, 0] });
+    expect(view[0].bondOrder).toEqual([2]);
+  });
+
+  it("keeps an inferred molecular bond across the boundary and omits a distant molecule", () => {
+    const doc = parseCrystal("POSCAR", "Molecules\n1\n10 0 0\n0 10 0\n0 0 10\nC O\n2 2\nDirect\n0.94 0 0\n0.94 0.27 0\n0.06 0 0\n0.06 0.27 0\n");
+    const graph = crystalConnections(doc, crystalRenderBasis(doc), "molecular");
+    expect(graph.edges).toEqual([
+      expect.objectContaining({ from: 0, to: 2, image: [1, 0, 0] }),
+      expect.objectContaining({ from: 1, to: 3, image: [1, 0, 0] }),
+    ]);
   });
 });

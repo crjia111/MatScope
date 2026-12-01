@@ -167,7 +167,11 @@ pub fn approval_requirement(
         } => Ok(Some(PendingApproval {
             request_id,
             action: "workflow.tool".into(),
-            resources: vec![format!("{server_id}/{tool_name}")],
+            resources: if super::thermal::is_stage(node) {
+                super::thermal::operations(tool_name)
+            } else {
+                vec![format!("{server_id}/{tool_name}")]
+            },
             kind: ApprovalKind::Permission,
             prompt: None,
             form_fields: Vec::new(),
@@ -764,7 +768,10 @@ fn execute_tool(
     let rendered_args = expr::render_json_value(arguments, ctx)?;
 
     // Built-in safe host tools (`server_id == "matscope"`).
-    let result_val = if server_id == "matscope" {
+    let result_val = if server_id == "matscope" && tool_name.starts_with(super::thermal::TOOL_PREFIX) {
+        super::thermal::execute(env.ok_or("Thermal research needs an application environment")?,
+                                workspace, tool_name, ctx)?
+    } else if server_id == "matscope" {
         execute_builtin_tool(workspace, tool_name, &rendered_args)?
     } else {
         let env = env.ok_or("MCP server tools require an initialized application environment")?;

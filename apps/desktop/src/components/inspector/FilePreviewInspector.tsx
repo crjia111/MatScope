@@ -620,6 +620,8 @@ function OwnedFilePreviewInspector({
             showCode={tab === "code"}
             filename={data.filename}
             path={data.path}
+            fileRoot={data.root}
+            workspaceDirectory={workspaceDirectory}
             language={data.language}
           />
         )}
@@ -668,6 +670,8 @@ function Body({
   showCode,
   filename,
   path,
+  fileRoot,
+  workspaceDirectory,
   language,
 }: {
   kind: PreviewKind;
@@ -681,6 +685,8 @@ function Body({
   showCode: boolean;
   filename: string;
   path: string;
+  fileRoot?: FileRoot;
+  workspaceDirectory?: string;
   language?: string;
 }) {
   const { t } = useTranslation(["inspector", "common"]);
@@ -835,7 +841,9 @@ function Body({
     return text !== null ? (
       <div className="min-h-full bg-white">
         <div className="mx-auto w-full max-w-[760px] px-12 py-11 max-sm:px-6 max-sm:py-7">
-          <MarkdownViewer variant="document">{text}</MarkdownViewer>
+          <MarkdownViewer variant="document" documentLocation={{ path, root: fileRoot, directory: workspaceDirectory }}>
+            {text}
+          </MarkdownViewer>
         </div>
       </div>
     ) : (

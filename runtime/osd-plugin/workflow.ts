@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 const TERMINAL_RUN_STATUSES = new Set(["complete", "failed", "cancelled", "recovery_required"]);
 
@@ -62,6 +63,20 @@ async function workflowGatewayRequest<T = unknown>(
     throw new Error(message);
   }
   return payload as T;
+}
+
+export async function startThermalResearch(
+  workspace: string,
+  origin: { sessionID: string; agent: string; messageID: string },
+  guide: string,
+  brief: unknown,
+): Promise<string> {
+  const guideSha256 = createHash("sha256").update(guide).digest("hex");
+  const receipt = await workflowGatewayRequest<Record<string, unknown>>("startThermalResearch", {
+    sessionId: origin.sessionID, agentId: origin.agent, messageId: origin.messageID, guideSha256, brief,
+  }, workspace, origin.sessionID);
+  return JSON.stringify({ runId: receipt.runId, status: receipt.status, message:
+    "The host owns the fixed science operations. Show the run ID and let the originating session receive the final review when the workflow settles." });
 }
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {

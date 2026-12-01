@@ -6,13 +6,16 @@ Use the materials-research skill to coordinate this research goal:
 
 $ARGUMENTS
 
-Discover the specialists and tools actually available in this session. Keep
-the current primary agent responsible for assignments, dependency order,
-evidence checks and final synthesis. For elements and a thermal-conductivity
-target, follow the skill's five-specialist thermal workflow: literature,
-candidate/data discovery and generation, simulation, dedicated experiment
-planning, and dedicated reporting/reflection. Other material tasks use the
-skill's generic routing. Reuse completed work and preserve candidate IDs.
+Keep the current primary agent responsible for the brief and final synthesis.
+For thermal conductivity materials research, load materials-research, analyze
+the constraints and call start_thermal_research with the structured brief. The
+host dispatches the required science operations. The original conversation
+receives the terminal evidence for review. Other materials requests use the
+skill's generic routing.
+
+For formal reports, link the published Markdown and verified delivery files.
+In chat, state the finding and any evidence gap that affects the conclusion.
+Apply the user's language preference and package the files when requested.
 
 Record the brief, branch handoffs, candidate manifest, run states, and final
 comparison in separate workspace paths. Preserve existing work and approvals.

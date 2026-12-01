@@ -313,6 +313,7 @@ export interface WorkflowSnapshot {
   assignmentsStarted: number;
   inputs?: Record<string, unknown>;
   approvedLeases?: string[];
+  thermalCompletion?: { sessionId: string; primaryAgent: string; delivered: boolean };
   nodes: WorkflowNodeExecution[];
   sequence: number;
   createdAt: number;
@@ -692,6 +693,10 @@ function snapshot(value: unknown): WorkflowSnapshot {
     status: runStatus(entry.status), control: literal(entry.control, ["running", "paused", "cancelled"]), limits: limits(entry.limits), assignmentsStarted: number(entry.assignmentsStarted),
     ...(entry.inputs !== undefined && entry.inputs !== null ? { inputs: object(entry.inputs) } : {}),
     ...(entry.approvedLeases !== undefined ? { approvedLeases: strings(entry.approvedLeases) } : {}),
+    ...(entry.thermalCompletion == null ? {} : { thermalCompletion: (() => {
+      const target = object(entry.thermalCompletion);
+      return { sessionId: text(target.sessionId), primaryAgent: text(target.primaryAgent), delivered: boolean(target.delivered) };
+    })() }),
     sequence: number(entry.sequence), createdAt: number(entry.createdAt), updatedAt: number(entry.updatedAt),
     nodes: array(entry.nodes).map((value) => { const item = object(value); return { node: node(item.node), status: nodeStatus(item.status), binding: nullable(item.binding, binding), attempts: array(item.attempts).map(attempt), error: nullable(item.error, text), reusedFrom: nullable(item.reusedFrom, text) }; }),
   };
@@ -725,6 +730,9 @@ export class WorkflowClient {
     return snapshot(await this.request("startTemporary", inputs ? { definition, requestId, inputs } : { definition, requestId }));
   }
   async generate(goal: string): Promise<WorkflowDefinition> { return parseWorkflowDefinition(await this.request("generate", { goal })); }
+  async beginThermalResearch(goal: string): Promise<string> {
+    return text(object(await this.request("beginThermalResearch", { goal })).sessionId);
+  }
   async capabilities(): Promise<WorkflowCapabilities> {
     const entry = object(await this.request("capabilities"));
     return {

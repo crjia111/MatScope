@@ -1,5 +1,5 @@
 from pathlib import Path
-from common import execute, output_parser, read_json, write_csv, write_json
+from common import execute, file_identity, output_parser, read_json, write_csv, write_json
 from screening import screen
 
 
@@ -8,6 +8,8 @@ def run():
     parser.add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
     result = screen(read_json(args.manifest))
+    if result["schema_version"] == 2:
+        result["manifest"] = file_identity(args.manifest)
     write_json(args.out_dir / "screening.json", result)
     write_csv(args.out_dir / "comparison.csv", result["candidates"])
     return result

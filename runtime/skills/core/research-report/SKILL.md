@@ -7,7 +7,31 @@ metadata:
 
 # Research reporting and reflection
 
-For a materials workflow, use compose-research-report with --screening, optional --plans paths to checked-plan.json files, optional --reflection, and --phonons pointing to a schema-versioned index of checked phonon.json artifacts. This deterministic operation does not need a remote model. It writes report.md and report.json, checks prediction values against actual hashed artifacts, keeps origins and unresolved conditions, and records its inputs.
+For thermal research, use `compose-research-report --screening <screening.json>`.
+Supply `--language en|zh` for the user's report language. Pass `--literature`
+with checked search-stage summaries and `--literature-review` with the checked
+review when available. For the legacy prediction route pass the checked
+`--phonons` index and optional `--reflection`. Pass optional `--plans` with
+checked preparation files and `--experiment-requested` only when the user
+requests the experimental section.
+
+The report covers findings, literature and design, screening and structure,
+stability, transport, recommendations, experimental validation when requested,
+and references. Publish the report, paired relaxed CIF and Pymatgen JSON and
+checked figures through `delivery_files`. Use the checked ranking and
+report-level status. Report a completed zero-hit screen as a result and
+identify gaps when the evidence is incomplete. Use tables for single
+temperatures and describe the limits of the sampled phonon path.
+
+For another formal research report, publish an authored Markdown draft with
+`publish-report --input <draft.md>`. Use `--status partial` as needed.
+Repeat `--attachment` for checked files named in the draft under
+`structures/` or `figures/`, and `--evidence` for supporting workspace files.
+Use report-relative attachment links and cite external sources. Both report
+paths publish UTF-8 `report.md` and write `evidence_chain.json` and the
+delivery manifest in `report.json`. Present only checked `delivery_files`.
+Use `--bundle` when requested, or `publish-report --report-json <report.json>`
+to package a previous delivery. Report ZIPs contain only the public files.
 
 Reflection JSON contains items with observation, action and evidence references {path,sha256}. Keep only observations supported by actual artifacts; interpretive causes remain hypotheses. The research-synthesizer owns report/reflection production. The primary reviews lessons before updating shared memory. This output is not the independent reviewer report.
 
@@ -15,10 +39,9 @@ Include checked preparation proposals for both the primary shortlist and any
 separate generated_alternatives. Preserve their exploratory label and deviation;
 do not promote an out-of-range alternative to a target match.
 
-Reports retain original and relaxed structures, generation provenance and
-relaxation evidence. Missing reflection, incomplete screening, unresolved
-preparation conditions, or phonon analysis for a selected candidate produce a
-partial report with explicit incomplete_reasons. A completed materials report
+The evidence chain retains the original structure, generation provenance and
+relaxation evidence. Missing checks or unresolved requested preparation
+conditions produce a partial report with explicit incomplete reasons. A completed materials report
 must state the sampled imaginary-frequency count and locations for every
 selected candidate. Read the phonon dispersion CSV and report actual negative
 frequencies with their q-path locations. Require a sensitivity rerun when
@@ -27,10 +50,9 @@ harmonic dispersion does not establish all-wavevector, finite-temperature or
 thermodynamic stability. Final recommendations may include only candidates with
 zero negative frequencies in the supplied sampled dispersion. Keep candidates
 with negative or missing phonon results in a downgraded research-lead section.
-If none qualify, explicitly make no recommendation, identify the highest-ranked
-lead as conditional, and keep the report partial with
-`no_phonon_qualified_candidate`. Having a report file alone does not mean the
-research cycle is complete.
+If none qualify, explicitly make no recommendation and label any supported
+research lead as conditional. For the legacy workflow, a missing reflection
+or missing required phonon evidence still makes the report partial.
 
 The phonon index schema is `{"schema_version":1,"analyses":[{"candidate_id":"...","artifact":{"path":".../phonon.json","sha256":"..."}}]}`.
 The phonon result must identify its input structure, `dispersion.csv` and

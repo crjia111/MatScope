@@ -1,5 +1,11 @@
 # Progress
 
+2026-12-01 13:25 Ported SciMesh's crystal scene into the existing MatScope preview and rebuilt the portable Windows app with its existing data paths, with focused tests and real-CIF browser WebGL checks passing.
+
+2026-11-30 23:56 Standardized research report delivery, added the bilingual thermal report and portable attachments, and verified offline reporting, crystal round-trips, ZIP contents, and desktop and gateway previews.
+
+2026-11-30 23:54 Added the host-managed thermal materials workflow with verified skill receipts and generated-only recommendations, passed focused workflow and science checks, and ran a real SiC transport smoke test with the compatible Phono3py stack.
+
 2026-11-30 14:10 Fixed materials-search HTTPS compatibility by retrying TLS 1.2 and falling back to certificate-validating curl with bounded responses; added offline regression coverage.
 
 2026-11-30 13:08 Confirmed the new-session starters remain in source and the existing frontend bundle; updated a stale i18n test that still asserted the old demo card copy.

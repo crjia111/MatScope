@@ -235,6 +235,9 @@
     "interruptedTitle": "턴 중단"
   },
   "workflows": {
+    "thermalResearchGoal": "열전도율 연구 목표",
+    "beginThermalResearch": "열전도 소재 연구 시작",
+    "openThermalConversation": "연구 대화 열기",
     "title": "Workflows",
     "description": "Compose a temporary expert workflow, preview it, and run it directly. Workflows enter the project library only when you save.",
     "workspace": "Workspace",

@@ -609,6 +609,7 @@ mod tests {
             assignments_started: 0,
             inputs: serde_json::Map::new(),
             approved_leases: Vec::new(),
+            thermal_completion: None,
             sequence: 0,
             created_at: 1,
             updated_at: 1,

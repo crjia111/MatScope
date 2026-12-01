@@ -64,6 +64,7 @@ pub fn build_context(snapshot: &Snapshot, loop_ctx: Option<&Value>) -> Value {
     let mut root = Map::new();
     root.insert("inputs".into(), Value::Object(snapshot.inputs.clone()));
     root.insert("nodes".into(), Value::Object(nodes_map));
+    root.insert("thermalResearch".into(), Value::Bool(snapshot.thermal_completion.is_some()));
     if let Some(loop_val) = loop_ctx {
         root.insert("loop".into(), loop_val.clone());
     }

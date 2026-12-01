@@ -32,6 +32,12 @@ def option(args, name):
 
 
 def prepare(cache, config, kind, args, env, repair):
+    if kind == "matter-transport":
+        model = ROOT.parent / "structure-optimization" / "models" / "mattersim-v1.0.0-1M.pth"
+        expected = "28b0b0b0f13efefee06b47ea4c9105a26bd3e2c8396da193430da96b3b49a8be"
+        if not model.is_file() or digest(model) != expected:
+            return ["The pinned MatterSim asset in structure-optimization is missing or changed"], []
+        return [], ["--model-path", str(model)]
     if kind != "kappa":
         return [], []
     model_dir = Path(option(args, "--model-dir") or ROOT / "models").expanduser().resolve()

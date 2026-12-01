@@ -17,6 +17,7 @@ VENV_PYTHON = PROJECT_ROOT / ".venv" / (
 CONFIG = json.loads((ROOT / "references/runtime.json").read_text(encoding="utf8"))
 
 PROBES = {
+    "transport": "from mattersim.forcefield import MatterSimCalculator; import phono3py, ase, phonopy",
     "pdf": "import pypdf, fontTools",
     "docx": "from docx import Document",
     "documents": "import pypdf, fontTools, docx",

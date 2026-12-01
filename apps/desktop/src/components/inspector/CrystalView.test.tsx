@@ -7,10 +7,11 @@ import { CrystalView } from "./CrystalView";
 const scene = vi.hoisted(() => {
   const addAtoms = vi.fn();
   const viewer = { addModel: vi.fn(() => ({ addAtoms })), setStyle: vi.fn(), setClickable: vi.fn(),
-    addLine: vi.fn(), zoomTo: vi.fn(), render: vi.fn(), resize: vi.fn(), clear: vi.fn() };
+    setHoverable: vi.fn(), setHoverDuration: vi.fn(), selectedAtoms: vi.fn(() => []), getView: vi.fn(), setView: vi.fn(),
+    addLine: vi.fn(), addArrow: vi.fn(), zoomTo: vi.fn(), render: vi.fn(), resize: vi.fn(), clear: vi.fn() };
   return { viewer, addAtoms, createViewer: vi.fn(() => viewer) };
 });
-vi.mock("3dmol", () => ({ createViewer: scene.createViewer }));
+vi.mock("3dmol", () => ({ createViewer: scene.createViewer, elementColors: { Jmol: { Si: 0xf0c8a0 } } }));
 
 const POSCAR = "Silicon\n1\n4 0 0\n1 4 0\n0 0 4\nSi\n2\nSelective dynamics\nDirect\n0 0 0 T F T\n0.5 0.5 0.5 F F F\n";
 const CIF = "data_test\n_cell_length_a 4\n_cell_length_b 4\n_cell_length_c 4\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n_space_group_IT_number 1\nloop_\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\nSi 0 0 0 0.5\n";
@@ -182,6 +183,25 @@ describe("CrystalView", () => {
     act(() => callback({ properties: { sourceIndex: 1 } }));
     expect(screen.getByText("Source atom 2 · Si")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).getByRole("button", { name: "2" })).toHaveAttribute("aria-pressed", "true");
+  });
+  it("shows periodic coordinates on hover and toggles sticks without rebuilding the scene", async () => {
+    render(<CrystalView filename="POSCAR" text={POSCAR} />);
+    await waitFor(() => expect(scene.viewer.setHoverable).toHaveBeenCalled());
+    await userEvent.selectOptions(screen.getByLabelText("Display cells"), "2");
+    await waitFor(() => expect(scene.addAtoms.mock.calls.slice(-1)[0]?.[0]).toHaveLength(16));
+    expect(scene.viewer.addLine.mock.calls.some(([line]) => line.end.x === 10)).toBe(true);
+    const [, , hover, unhover] = scene.viewer.setHoverable.mock.calls.slice(-1)[0];
+    act(() => hover({ serial: 15 }));
+    const card = screen.getByRole("tooltip");
+    expect(card).toHaveTextContent("Fractional · 1.5, 1.5, 1.5");
+    expect(card).toHaveTextContent("Cartesian · 7.5, 6, 6 Å");
+    expect(card).toHaveTextContent("Cell offset · 1, 1, 1");
+    expect(within(screen.getByRole("table")).getByRole("button", { name: "1" })).toHaveAttribute("aria-pressed", "true");
+    act(() => unhover());
+    const builds = scene.addAtoms.mock.calls.length;
+    await userEvent.selectOptions(screen.getByLabelText("Display style"), "atoms");
+    expect(scene.viewer.setStyle.mock.calls.slice(-1)[0]?.[1]).not.toHaveProperty("stick");
+    expect(scene.addAtoms).toHaveBeenCalledTimes(builds);
   });
   it("keeps table editing available without WebGL", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);

@@ -1,5 +1,10 @@
 {
   "operations": {
+    "calculate-transport": {
+      "script": "calculate_transport.py",
+      "profile": "transport",
+      "resource": "matter-transport"
+    },
     "predict-conductivity": {
       "script": "predict_conductivity.py",
       "profile": "crystal",

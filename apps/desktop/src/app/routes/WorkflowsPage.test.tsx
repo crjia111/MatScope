@@ -64,6 +64,7 @@ function setup(options: { runs?: WorkflowSnapshot[]; project?: SavedWorkflow[]; 
     switch (operation) {
       case "list": return { schemaVersion: 1, drafts: [], runs };
       case "library": return { project, builtin };
+      case "beginThermalResearch": return { sessionId: "thermal-primary" };
       case "experts": return { experts: loadedExperts.values };
       case "engineStatus": return status();
       case "installEngine": {
@@ -221,6 +222,15 @@ describe("temporary workflows, explicit library saves, and native run controls",
     expect(screen.getByRole("button", { name: "Save built-in workflow" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Generate temporary workflow" })).toBeEnabled();
     expect(request.mock.calls.some(([operation]) => ["save", "promote", "startTemporary", "publish"].includes(operation))).toBe(false);
+  });
+
+  it("sends a thermal research goal to the originating primary session before admission", async () => {
+    const user = userEvent.setup();
+    const { request } = setup();
+    await user.type(screen.getByLabelText("Thermal conductivity research goal"), "Find new SiC phases");
+    await user.click(screen.getByRole("button", { name: "Start thermal materials research" }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith("beginThermalResearch", { goal: "Find new SiC phases" }, undefined));
+    expect(request.mock.calls.some(([operation]) => operation === "startTemporary")).toBe(false);
   });
 
   it("runs a temporary workflow directly and never adds it to the saved library", async () => {
