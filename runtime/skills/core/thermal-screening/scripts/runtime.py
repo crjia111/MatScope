@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -11,9 +12,22 @@ from common import PROJECT_ROOT, workspace_path, write_json, write_text, operati
 
 ROOT = globals().get("SKILL_ROOT", Path(__file__).resolve().parents[1])
 SCRIPTS = ROOT / "scripts"
-VENV_PYTHON = PROJECT_ROOT / ".venv" / (
-    "Scripts/python.exe" if os.name == "nt" else "bin/python"
-)
+
+
+def project_python(root):
+    path = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if os.name == "nt":
+        # Libraries can append forward slashes to Python's site-packages paths.
+        # Keep the canonical workspace for validation and use a Win32 path for launch.
+        drive = path.drive
+        if drive.startswith("\\\\?\\UNC\\"):
+            path = Path("\\\\" + str(path).removeprefix("\\\\?\\UNC\\"))
+        elif drive.startswith("\\\\?\\") and len(drive) == 6 and drive.endswith(":"):
+            path = Path(str(path).removeprefix("\\\\?\\"))
+    return path
+
+
+VENV_PYTHON = project_python(PROJECT_ROOT)
 CONFIG = json.loads((ROOT / "references/runtime.json").read_text(encoding="utf8"))
 
 PROBES = {
@@ -26,6 +40,60 @@ PROBES = {
     "matter": "from mattersim.forcefield import MatterSimCalculator; from mattersim.datasets.utils import threebody_indices; import phonopy, seekpath, matplotlib",
     "chroma": "import chromadb, pypdf, docx",
 }
+TRANSPORT_TIMEOUT_SECONDS = 7200
+TRANSPORT_REQUIREMENTS = {
+    "mattersim": ("mattersim==1.2.2", "mattersim.forcefield"),
+    "phono3py": ("phono3py==3.26.0", "phono3py"),
+    "phonopy": ("phonopy>=2.48,<2.49", "phonopy"),
+}
+
+
+def transport_dependencies(python, device):
+    probe = """
+from importlib import import_module, metadata
+import json
+import sys
+
+observed = {}
+for package, module in json.loads(sys.argv[1]).items():
+    try:
+        observed[package] = [metadata.version(package), False]
+        loaded = import_module(module)
+        if package == 'mattersim':
+            getattr(loaded, 'MatterSimCalculator')
+        observed[package][1] = True
+    except Exception:
+        pass
+if sys.argv[2] == 'cuda':
+    try:
+        import torch
+        observed['cuda'] = torch.cuda.is_available()
+    except Exception:
+        observed['cuda'] = False
+print(json.dumps(observed))
+"""
+    imports = {name: module for name, (_, module) in TRANSPORT_REQUIREMENTS.items()}
+    try:
+        result = subprocess.run([str(python), "-B", "-c", probe, json.dumps(imports), device],
+                                capture_output=True, encoding="utf-8", errors="replace", timeout=60, check=True)
+        observed = json.loads(result.stdout.splitlines()[-1])
+    except (subprocess.SubprocessError, ValueError, IndexError):
+        return ["Unable to check the project .venv transport dependencies"]
+    missing = []
+    for name, (requirement, _) in TRANSPORT_REQUIREMENTS.items():
+        installed, imports_ok = observed.get(name, (None, False))
+        if installed is None:
+            missing.append(f"Missing {name} from project .venv; install {requirement}")
+        elif not imports_ok:
+            missing.append(f"Cannot import {name} {installed}; install compatible {requirement} in project .venv")
+        else:
+            compatible = (re.fullmatch(r"2\.48(?:\.\d+)?(?:\.post\d+)?(?:\+[\w.]+)?", installed) if name == "phonopy"
+                          else installed.split("+", 1)[0] == requirement.split("==", 1)[1])
+            if not compatible:
+                missing.append(f"Found {name} {installed} in project .venv; requires {requirement}")
+    if device == "cuda" and not observed.get("cuda"):
+        missing.append("CUDA is unavailable in project .venv")
+    return missing
 
 
 def document_profile(args):
@@ -79,6 +147,8 @@ def environment(profile, device):
             f"Project virtual environment missing: {VENV_PYTHON}",
             f"Install dependencies with: {VENV_PYTHON} -m pip install -r <skill>/requirements.txt",
         ]
+    if profile == "transport":
+        return VENV_PYTHON, transport_dependencies(VENV_PYTHON, device)
     if device == "cuda" and profile:
         if not check_python(VENV_PYTHON, profile, device):
             return VENV_PYTHON, [
@@ -110,6 +180,15 @@ def main():
     business = sys.argv[3:]
     if args.action == "doctor":
         business = [arg for arg in business if arg != "--json"]
+    transport = args.operation == "calculate-transport"
+    timeout = 1800
+    if transport:
+        budget = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        budget.add_argument("--timeout-seconds", type=int, default=TRANSPORT_TIMEOUT_SECONDS)
+        options, business = budget.parse_known_args(business)
+        timeout = options.timeout_seconds
+        if not 1 <= timeout <= 86400:
+            raise ValueError("Transport timeout must be between 1 and 86400 seconds")
     spec = CONFIG["operations"][args.operation]
     script = SCRIPTS / spec["script"]
     if args.action == "run" and any(v in ("-h", "--help") for v in business):
@@ -158,12 +237,32 @@ def main():
             "environment": environment_fingerprint(python),
         }, ensure_ascii=False))
         return 2 if missing else 0
-    if missing:
-        raise RuntimeError("Project .venv is not ready: " + "; ".join(missing))
     import time
+    if missing:
+        reason = "Project .venv is not ready: " + "; ".join(missing)
+        if not transport:
+            raise RuntimeError(reason)
+        write_json(operation_output_dir() / "execution.json", {"status": "blocked", "run_id": os.getenv("SCIMESH_RUN_ID"),
+                   "ended_at": int(time.time() * 1000), "reason": reason, "missing": missing})
+        print(reason, file=sys.stderr)
+        return 3
     started = int(time.time() * 1000)
-    result = subprocess.run([str(python), "-B", str(script), *business, *extra], env=env,
-                            cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=1800)
+    try:
+        result = subprocess.run([str(python), "-B", str(script), *business, *extra], env=env,
+                                cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        if not transport:
+            raise
+        output = operation_output_dir()
+        for name, text in (("stdout", error.stdout), ("stderr", error.stderr)):
+            if isinstance(text, bytes):
+                text = text.decode("utf-8", errors="replace")
+            write_text(output / f"{name}.log", text or "")
+        reason = f"Phono3py transport exceeded its {timeout}-second time budget"
+        write_json(output / "execution.json", {"status": "timed_out", "run_id": os.getenv("SCIMESH_RUN_ID"),
+                   "started_at": started, "ended_at": int(time.time() * 1000), "reason": reason})
+        print(reason, file=sys.stderr)
+        return 124
     output = operation_output_dir()
     write_text(output / "stdout.log", redact(result.stdout))
     write_text(output / "stderr.log", redact(result.stderr))

@@ -28,6 +28,7 @@ import {
   runComposedWorkflow,
   saveComposedWorkflow,
   startThermalResearch,
+  submitThermalReview,
   validateComposedWorkflow,
   workflowControlTool,
   workflowInspectTool,
@@ -75,8 +76,21 @@ export default Plugin.define({
 
     await ctx.tool.transform((editor: any) => {
       editor.add({
+        name: "submit_review",
+        description: "Submit the current thermal data or literature review after writing its assigned JSON file. The workflow host checks the artifact and records the handoff.",
+        input: { type: "object", properties: {}, additionalProperties: false },
+        options: { codemode: false },
+        execute: async (_input: Record<string, never>, context: ToolContext) => {
+          try {
+            return { content: await submitThermalReview(await workspaceOf(context.sessionID), context.sessionID) };
+          } catch (error) {
+            return { content: JSON.stringify({ error: error instanceof Error ? error.message : "Review submission failed" }) };
+          }
+        },
+      });
+      editor.add({
         name: "start_thermal_research",
-        description: "Submit a validated brief for the fixed thermal conductivity materials research workflow. Intended for the initiating primary agent after loading materials-research.",
+        description: "Submit a validated brief to start a thermal conductivity materials research workflow. Intended for the initiating primary agent after loading materials-research.",
         input: { type: "object", properties: {
           query: { type: "string" }, required_elements: { type: "array", items: { type: "string" } },
           excluded_elements: { type: "array", items: { type: "string" } },
@@ -88,6 +102,8 @@ export default Plugin.define({
           temperature_k: { type: "number" }, pressure_gpa: { type: "number" },
           finite_temperature: { type: "boolean" }, known_limit: { type: "integer" },
           generated_limit: { type: "integer" }, transport_limit: { type: "integer" },
+          phase_reference_limit: { type: "integer", minimum: 1, maximum: 500 },
+          transport_timeout_seconds: { type: "integer", minimum: 1, maximum: 86400 },
           experiment: { type: "boolean" },
           report_language: { enum: ["en", "zh"] },
           report_archive: { type: "boolean" },
@@ -302,6 +318,9 @@ export default Plugin.define({
       if (event.agent === "model-validation" || event.agent === "model-tool-validation") return;
       event.system.push({ type: "text", text: ARTIFACT_PRESENTATION_SYSTEM });
       event.system.push({ type: "text", text: WORKFLOW_ORCHESTRATION_SYSTEM });
+      event.system.push({ type: "text", text:
+        "For formal research reports, load the research-report skill and use its checked report generation or publication operation before presenting the report. A standalone Markdown draft is not a published delivery. In the final answer, summarize the finding and key evidence gaps and link the verified public delivery files. Keep operational records and internal paths in workspace evidence. Ordinary answers and progress updates stay in chat.",
+      });
     });
     await ctx.session.hook("context", (event: import("./model-policy").ModelContext) =>
       enforceModelPolicy(event, process.env.OPENCODE_CONFIG_DIR));

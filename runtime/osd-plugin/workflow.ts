@@ -3,10 +3,14 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 const TERMINAL_RUN_STATUSES = new Set(["complete", "failed", "cancelled", "recovery_required"]);
+const WORKFLOW_APPROVAL_LOCATION =
+  "Open the Workflows sidebar page in the same project, then Runs → Attention. Select the run by its title or ID. Review and respond to each pending approval in its node card.";
 
 export const WORKFLOW_ORCHESTRATION_SYSTEM = [
   "You can assemble, validate, save, and run hybrid MatScope workflows (deterministic `code`, `tool`, `http`, `template`, `if_else`, `loop`, `human_gate`, `subworkflow`, plus `llm` and `agent` nodes).",
   "Load the `workflow-composer` skill and call `workflow_list_capabilities` before designing multi-step pipelines; prefer deterministic nodes for scripts, APIs, formatting, and branching.",
+  "Host workflow approvals appear on the workflow run page. When a node is awaiting approval, give the user's localized navigation steps and the pending node names. The run can still be labeled Running.",
+  WORKFLOW_APPROVAL_LOCATION,
 ].join("\n");
 
 interface GatewayConnection {
@@ -75,8 +79,15 @@ export async function startThermalResearch(
   const receipt = await workflowGatewayRequest<Record<string, unknown>>("startThermalResearch", {
     sessionId: origin.sessionID, agentId: origin.agent, messageId: origin.messageID, guideSha256, brief,
   }, workspace, origin.sessionID);
-  return JSON.stringify({ runId: receipt.runId, status: receipt.status, message:
-    "The host owns the fixed science operations. Show the run ID and let the originating session receive the final review when the workflow settles." });
+  return JSON.stringify({ runId: receipt.runId, status: receipt.status,
+    nodeCount: Array.isArray(receipt.nodes) ? receipt.nodes.length : undefined, message:
+    "The host owns the science operations. Show the run ID and planned node count. The originating session will receive the final review when the workflow settles.",
+    approvalLocation: WORKFLOW_APPROVAL_LOCATION });
+}
+
+export async function submitThermalReview(workspace: string, sessionId: string): Promise<string> {
+  const receipt = await workflowGatewayRequest("submitReview", { sessionId }, workspace, sessionId);
+  return JSON.stringify(receipt);
 }
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
@@ -356,6 +367,8 @@ function summarizeSnapshot(snapshot: Record<string, any>) {
     control: snapshot.control,
     assignmentsStarted: snapshot.assignmentsStarted,
     schedulerError: snapshot.schedulerError ?? null,
+    ...(nodes.some((node) => node.status === "awaiting_approval" && node.pendingApproval)
+      ? { approvalLocation: WORKFLOW_APPROVAL_LOCATION } : {}),
     nodes,
   };
 }
@@ -705,7 +718,7 @@ export async function runComposedWorkflow(
         {
           awaitingApproval: true,
           message:
-            "Workflow paused at host/human approval gate; approve in the Workflows UI and call workflow_inspect to monitor completion.",
+            "Workflow is waiting for approval. Follow approvalLocation to review the requests and use workflow_inspect to monitor completion.",
           pendingApprovals: awaiting.map((n: Record<string, any>) => ({
             nodeId: n.node?.id,
             kind: n.node?.kind,

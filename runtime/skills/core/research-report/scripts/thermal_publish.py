@@ -15,10 +15,10 @@ def evidence_value(value):
 
 
 def candidate_audit(row):
-    fields = ("candidate_id", "formula", "origin_type", "validation", "reason", "failure", "elements",
+    fields = ("candidate_id", "formula", "origin_type", "validation", "reason", "failure", "elements", "literature_status",
               "structure", "relaxed_structure", "relaxation", "zero_pressure_relaxation",
               "generation", "generation_receipt", "original_novelty", "relaxed_novelty",
-              "phonon", "hull", "free_energy_hull", "transport", "prediction", "match",
+              "phonon", "hull", "free_energy_hull", "hull_assessments", "transport", "prediction", "match",
               "distance_W_mK", "thermal_conductivity_W_mK", "predictions_W_mK")
     data = {key: row[key] for key in fields if row.get(key) is not None}
     details = {
@@ -42,6 +42,38 @@ def candidate_audit(row):
     return evidence_value(data)
 
 
+def formula_coverage(searches, papers, benchmarks):
+    from unicodedata import normalize
+
+    try:
+        from pymatgen.core import Composition
+    except ImportError:
+        Composition = None
+
+    def chemical_key(formula):
+        api_formula = normalize("NFKC", formula)
+        try:
+            return Composition(api_formula, strict=True).reduced_composition if Composition else api_formula
+        except ValueError:
+            return api_formula
+
+    coverage = {}
+    display_formulas = {}
+    for search in searches:
+        for formula, evidence in search["formula_evidence"].items():
+            key = chemical_key(formula)
+            display_formulas.setdefault(key, formula)
+            row = coverage.setdefault(key, {"direct_papers": set(), "related_papers": set()})
+            for field in row:
+                row[field].update(ident for ident in evidence.get(field, []) if ident in papers)
+    benchmark_keys = [chemical_key(row["formula"]) for row in benchmarks] if coverage else []
+    return {display_formulas[key]: {"direct_papers": sorted(row["direct_papers"]),
+                      "related_papers": sorted(row["related_papers"] - row["direct_papers"]),
+                      "fulltext_papers": sorted(ident for ident in row["direct_papers"] if papers[ident].get("fulltext")),
+                      "verified_benchmarks": benchmark_keys.count(key)}
+            for key, row in coverage.items()}
+
+
 def deliver(args, screening, manifest, recommendations, leads, plans, result):
     searches, catalogues, papers = literature_records(args.literature)
     gaps = result.setdefault("incomplete_reasons", [])
@@ -51,6 +83,7 @@ def deliver(args, screening, manifest, recommendations, leads, plans, result):
     if args.literature_review and review.get("status") != "complete":
         gaps.append("unresolved_literature_review")
     benchmarks, rejected = literature_benchmarks(review, papers)
+    coverage = formula_coverage(searches, papers, benchmarks)
     if rejected:
         gaps.append("unverified_literature_benchmarks")
     if gaps:
@@ -64,6 +97,7 @@ def deliver(args, screening, manifest, recommendations, leads, plans, result):
         "temperature_K": screening["temperature_K"], "pressure_GPa": manifest.get("pressure_GPa", 0),
         "literature_searches": searches, "catalogues": catalogues, "papers": evidence_value(papers),
         "literature_benchmarks": evidence_value(benchmarks),
+        "literature_formula_coverage": coverage,
         "candidates": [candidate_audit(row) for row in rows.values()],
         "database_references": evidence_value(screening.get("references", [])),
         "experimental_plans": evidence_value(plans), "incomplete_reasons": gaps,
@@ -71,5 +105,5 @@ def deliver(args, screening, manifest, recommendations, leads, plans, result):
     }
     report, attachments = render(screening, manifest, recommendations, leads, plans, papers, benchmarks,
                                  language=args.language or manifest.get("report_language", "en"),
-                                 experiment=args.experiment_requested, incomplete=gaps)
+                                 experiment=args.experiment_requested, incomplete=gaps, formula_coverage=coverage)
     return publish(args.out_dir, report, result, evidence, attachments, bundle=args.bundle)

@@ -18,6 +18,12 @@ INTERNAL = re.compile(
     r"(?<![\w:/])/(?!/)[\w.-]+(?:/[\w.-]+)*))"
 )
 SECRET = re.compile(r"(?i)\b(?:api[-_ ]?key|access[-_ ]?token|password|authorization)\s*[:=]\s*\S+")
+OPERATIONAL = re.compile(
+    r"(?im)^\s*(?:[-*]\s+)?(?:run[-_ ]id\s*[:：]|"
+    r"#{2,6}\s+(?:\d+[.、]\s*)?(?:run (?:state|log|ledger)|reflection|复盘|反思|运行(?:日志|台账))\s*$)"
+    r"|\brun_science_skill\b|\bHTTP\s+(?:[45][0-9]{2})\b"
+    r"|`(?:\./)?(?:results|research|candidates|calculations|literature|recommendation)/[^`\n]+`"
+)
 
 
 def public_url(value):
@@ -53,7 +59,7 @@ def attachment_name(name):
 
 
 def validate_body(text, attachments):
-    if not re.match(r"^\s*#\s+\S", text) or INTERNAL.search(text) or SECRET.search(text) or re.search(
+    if not re.match(r"^\s*#\s+\S", text) or INTERNAL.search(text) or SECRET.search(text) or OPERATIONAL.search(text) or re.search(
         r"(?im)^\s*\[[^\]\n]+\]:\s|</?[a-z][a-z0-9-]*(?:\s[^<>]*|/?)>", text
     ):
         raise ValueError("Report contains operational content or unsupported Markdown")

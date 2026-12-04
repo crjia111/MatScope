@@ -103,6 +103,7 @@ struct Executor {
     cancellations: AtomicU32,
     lose_ack: AtomicBool,
     auto_complete: AtomicBool,
+    recover_thermal_review: AtomicBool,
     dispatch_pause: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
 }
 
@@ -211,6 +212,10 @@ impl WorkflowExecutor for Executor {
             .cloned()
             .unwrap_or(Observation::Unknown))
     }
+    fn recover_review(&self, request: &ExecutionRequest) -> Option<(Handoff, ArtifactReceipt)> {
+        self.recover_thermal_review.load(Ordering::SeqCst)
+            .then(|| thermal::review_handoff(request).ok()).flatten()
+    }
     fn cancel(&self, request: &ExecutionRequest) -> Result<(), String> {
         self.cancellations.fetch_add(1, Ordering::SeqCst);
         self.observations.lock().unwrap().insert(
@@ -219,6 +224,118 @@ impl WorkflowExecutor for Executor {
         );
         Ok(())
     }
+}
+
+#[test]
+fn thermal_review_retry_reuses_the_verified_attempt_without_dispatching() {
+    let fixture = Fixture::new();
+    let executor = Executor::new();
+    let host = open_host(&fixture.path, executor.clone()).unwrap();
+    let input = "results/research/thermal-fixture/data/summary.json";
+    let review = "results/research/thermal-fixture/data-review.json";
+    std::fs::create_dir_all(fixture.path.join(input).parent().unwrap()).unwrap();
+    std::fs::write(fixture.path.join(input), r#"{"formulas":["SiC"]}"#).unwrap();
+    std::fs::write(fixture.path.join(review), r#"{"formulas":["SiC"],"rationale":{"SiC":"Checked the source receipt"}}"#).unwrap();
+    let definition = serde_json::from_value(serde_json::json!({
+        "schemaVersion":2, "title":"Thermal review recovery", "goal":"Verify the review",
+        "defaultInputs":{"workflowKey":"thermal-fixture"},
+        "nodes":[{"kind":"agent","id":"data-review","expertId":"materials-data",
+            "goal":"Review data","model":{"kind":"inherit-expert"},
+            "inputs":[{"path":input,"description":"Data summary"}],
+            "outputContract":{"artifacts":[review],"requireEvidence":true}}]
+    })).unwrap();
+    let run = host.start_temporary_bound(definition, "review-fixture", None, Some(ThermalCompletion {
+        session_id: "session-primary".into(), primary_agent: "build".into(), delivered: false,
+    })).unwrap();
+    host.poll_once().unwrap();
+    let request = executor.request("data-review");
+    let session = request.session_id.as_deref().unwrap();
+    assert!(host.review_request(&run.run_id, "data-review", "attempt-wrong", session).is_err());
+    assert!(host.review_request(&run.run_id, "data-review", &request.attempt_id, "session-wrong").is_err());
+    assert!(host.review_request(&run.run_id, "data-review", &request.attempt_id, session).unwrap().1.is_none());
+    host.observe(&request, Observation::Failed(crate::workflow_runtime::INVALID_EXPERT_HANDOFF.into())).unwrap();
+    executor.recover_thermal_review.store(true, Ordering::SeqCst);
+    let recovered = host.control(&run.run_id, ControlCommand::Retry { node_id: "data-review".into() }).unwrap();
+    assert_eq!(recovered.status, RunStatus::Complete);
+    assert_eq!(recovered.nodes[0].attempts.len(), 1);
+    assert_eq!(executor.dispatches.load(Ordering::SeqCst), 1);
+    let (_, receipt) = host.review_request(&run.run_id, "data-review", &request.attempt_id, session).unwrap();
+    assert_eq!(receipt.unwrap().path, review);
+    assert!(host.events_after(&run.run_id, 0).unwrap().iter().any(|event| event.kind == "node.review_recovered"));
+}
+
+#[test]
+fn thermal_reruns_start_with_fresh_nodes_and_paths_and_deduplicate_one_submission() {
+    let fixture = Fixture::new();
+    let host = open_host(&fixture.path, Executor::new()).unwrap();
+    let brief = serde_json::from_value(serde_json::json!({
+        "query":"Rank SiC","required_elements":["Si","C"],"formulas":["SiC"],
+        "target":{"kind":"point","value":10},"temperature_k":400,"pressure_gpa":1,
+        "finite_temperature":true
+    })).unwrap();
+    let definition = thermal::definition(brief, "first-thermal", "guide").unwrap();
+    let original = host.start_temporary_bound(definition, "first-thermal", None, Some(ThermalCompletion {
+        session_id: "session-primary".into(), primary_agent: "build".into(), delivered: false,
+    })).unwrap();
+    assert!(host.restart_thermal_research(&original.run_id, "restart-1", "guide").is_err());
+    host.poll_once().unwrap();
+    host.control(&original.run_id, ControlCommand::Cancel).unwrap();
+    let first = host.restart_thermal_research(&original.run_id, "restart-1", "guide").unwrap();
+    let duplicate = host.restart_thermal_research(&original.run_id, "restart-1", "guide").unwrap();
+    let second = host.restart_thermal_research(&original.run_id, "restart-2", "guide").unwrap();
+    assert_eq!(first.run_id, duplicate.run_id);
+    assert_ne!(first.run_id, second.run_id);
+    assert_ne!(first.inputs["workflowKey"], original.inputs["workflowKey"]);
+    assert_ne!(first.inputs["workflowKey"], second.inputs["workflowKey"]);
+    assert_eq!(first.inputs["brief"], original.inputs["brief"]);
+    assert_eq!(first.nodes.len(), 10);
+    assert_eq!(first.assignments_started, 0);
+    assert!(first.parent_run_id.is_none() && first.approved_leases.is_empty());
+    assert!(first.nodes.iter().all(|node| node.status == NodeStatus::Queued
+        && node.attempts.is_empty() && node.reused_from.is_none()));
+    assert_eq!(host.list_runs().unwrap().len(), 3);
+    host.poll_once().unwrap();
+    let first = host.inspect(&first.run_id).unwrap();
+    let awaiting_approval: Vec<_> = first.nodes.iter().filter(|node| node.status == NodeStatus::AwaitingApproval)
+        .map(|node| node.node.id()).collect();
+    assert_eq!(awaiting_approval, ["literature", "data"]);
+}
+
+#[test]
+fn thermal_report_is_ready_when_the_requested_experiment_has_no_candidates() {
+    let fixture = Fixture::new();
+    let host = open_host(&fixture.path, Executor::new()).unwrap();
+    let brief = serde_json::from_value(serde_json::json!({
+        "query":"Rank SiC","required_elements":["Si","C"],"formulas":["SiC"],
+        "target":{"kind":"point","value":10},"experiment":true
+    })).unwrap();
+    let definition = thermal::definition(brief, "thermal-no-candidates", "guide").unwrap();
+    let mut run = host.start_temporary_bound(definition, "thermal-no-candidates", None, Some(ThermalCompletion {
+        session_id: "session-primary".into(), primary_agent: "build".into(), delivered: false,
+    })).unwrap();
+    for node in run.nodes.iter_mut().take_while(|node| node.node.id() != "experiment-choice") {
+        node.status = NodeStatus::Complete;
+        node.attempts.push(Attempt {
+            id: format!("attempt-{}", node.node.id()), index: 1, generation: 1,
+            status: NodeStatus::Complete, session_id: None, created_at: 0, updated_at: 0,
+            input_receipts: Vec::new(), artifacts: Vec::new(), pending_approval: None, error: None,
+            handoff: Some(Handoff {
+                protocol: "matscope.expert.result".into(), schema_version: 1,
+                assignment_id: format!("attempt-{}", node.node.id()), status: HandoffStatus::Complete,
+                summary: "Fixture outcome".into(), evidence: Vec::new(), artifacts: Vec::new(), limitations: Vec::new(),
+            }),
+            outputs: (node.node.id() == "compare").then(|| serde_json::json!({"has_candidates":false})),
+            selected_branch: None, host_approved: true,
+        });
+    }
+    host.lock().unwrap().save_run(&mut run, "test.outcomes", None, None, "Screening fixture").unwrap();
+    host.poll_once().unwrap();
+    let run = host.inspect(&run.run_id).unwrap();
+    let status = |id| run.nodes.iter().find(|node| node.node.id() == id).unwrap().status.clone();
+    assert_eq!(status("experiment-expert"), NodeStatus::Skipped);
+    assert_eq!(status("experiment"), NodeStatus::Skipped);
+    assert_eq!(status("evidence-join"), NodeStatus::Complete);
+    assert_eq!(status("report"), NodeStatus::AwaitingApproval);
 }
 
 fn graph() -> Definition {
@@ -1092,9 +1209,10 @@ fn explicit_interruption_acknowledgement_preserves_receipts_and_never_replays() 
 #[test]
 fn system_default_engine_defaults_to_langgraph_and_persists_switches() {
     let fixture = Fixture::new();
+    let root = fixture.path.canonicalize().unwrap();
     let env = crate::Env::new(
-        fixture.path.join("private"),
-        fixture.path.join("resources"),
+        root.join("private"),
+        root.join("resources"),
         None,
         "test".into(),
     );

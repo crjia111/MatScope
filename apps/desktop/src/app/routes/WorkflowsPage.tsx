@@ -28,6 +28,7 @@ import { getPaletteKindVisual, getWorkflowNodeVisual } from "@/components/workfl
 import { missingWorkflowExperts, insertWorkflowModule, WORKFLOW_TEMPLATES } from "@/lib/workflowTemplates";
 import { cn } from "@/lib/cn";
 import { getClient, useRuntimeStore } from "@/lib/runtime";
+import { openExternal } from "@/lib/tauri";
 import { getWorkflowClient } from "@/lib/workflow";
 import { isGatewayWeb, signedInAccount } from "@/lib/webMode";
 
@@ -108,6 +109,90 @@ function readAdmission(key: string): Admission | null {
 
 function newDefinition(): WorkflowDefinition {
   return { schemaVersion: 1, title: "", goal: "", nodes: [], limits: { maxParallelNodes: 2, maxNodes: 12, maxAttempts: 2, maxAssignments: 24 } };
+}
+
+const thermalSources = {
+  cod: "COD",
+  mp: "Materials Project",
+  oqmd: "OQMD",
+  aflow: "AFLOW",
+  mc3d: "Materials Cloud MC3D",
+  jarvis: "NIST JARVIS-DFT",
+};
+
+const thermalRecordPrefixes = {
+  cod: "https://www.crystallography.net/cod/",
+  aflow: "https://aflow.org/AFLOWDATA/",
+  mc3d: "https://optimade.materialscloud.org/main/mc3d-pbesol-v2/v1/structures/",
+  jarvis: "https://jarvis.nist.gov/optimade/jarvisdft/v1/structures/?",
+};
+
+function ThermalSourceSummary({ outputs }: { outputs: unknown }) {
+  const { t } = useTranslation("pages");
+  if (!outputs || typeof outputs !== "object" || !("source_summary" in outputs)) return null;
+  const sources = outputs.source_summary;
+  if (!sources || typeof sources !== "object") return null;
+  return (
+    <section className="space-y-2 text-xs text-muted">
+      <h4 className="font-medium text-text">{t("workflows.thermalSources.title")}</h4>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {Object.entries(thermalSources).map(([id, name]) => {
+          const source: unknown = (sources as Record<string, unknown>)[id];
+          if (!source || typeof source !== "object") return null;
+          const { attempted, failed, skipped, zero_hits, incomplete, reason, http_status, records, structures,
+            url, skipped_reasons } = source as Record<string, unknown>;
+          if (typeof attempted !== "number" || typeof failed !== "number" || typeof skipped !== "number") {
+            return null;
+          }
+          if (id === "jarvis" && attempted === 0 && skipped === 0) return null;
+          const prefix = thermalRecordPrefixes[id as keyof typeof thermalRecordPrefixes];
+          const skipReasons = skipped_reasons && typeof skipped_reasons === "object"
+            ? Object.entries(skipped_reasons) : [];
+          return (
+            <li key={id} className="min-w-0 space-y-1 rounded-input border border-border-faint p-2">
+              <p className="font-medium text-text">{name}</p>
+              <p>{t("workflows.thermalSources.counts", { attempted, failed, skipped })}</p>
+              {typeof records === "number" && typeof structures === "number" && attempted > 0 &&
+                <p>{t("workflows.thermalSources.records", { records, structures })}</p>}
+              {typeof zero_hits === "number" && zero_hits > 0 &&
+                <p>{t("workflows.thermalSources.zeroHits", { count: zero_hits })}</p>}
+              {typeof incomplete === "number" && incomplete > 0 &&
+                <p className="text-warn">{t("workflows.thermalSources.incomplete", { count: incomplete })}</p>}
+              {typeof reason === "string" && <p className="text-warn">
+                {t(`workflows.thermalSources.reasons.${reason}`, {
+                  defaultValue: t("workflows.thermalSources.reasons.query_failed"),
+                })}
+                {typeof http_status === "number" && ` (HTTP ${http_status})`}
+              </p>}
+              {skipReasons.map(([key, count]) => (key === "source_unavailable" || key === "budget_exhausted") &&
+                typeof count === "number" &&
+                <p className="text-warn" key={key}>{t(`workflows.thermalSources.skips.${key}`, { count })}</p>)}
+              {prefix && typeof url === "string" && url.startsWith(prefix) &&
+                <a className="text-link" href={url} target="_blank" rel="noreferrer" onClick={(event) => {
+                  if (isGatewayWeb) return;
+                  event.preventDefault();
+                  void openExternal(url);
+                }}>
+                  {t("workflows.thermalSources.recordLink", { name })}
+                </a>}
+            </li>
+          );
+        })}
+      </ul>
+      {"phase_coverage" in outputs && typeof outputs.phase_coverage === "object" && outputs.phase_coverage !== null &&
+        Object.keys(outputs.phase_coverage).length > 0 && <details>
+          <summary className="cursor-pointer">{t("workflows.thermalSources.phases.title")}</summary>
+          <ul className="mt-1 space-y-1">
+            {Object.entries(outputs.phase_coverage).map(([system, status]) => typeof status === "string" &&
+              <li key={system} className={status === "complete" ? undefined : "text-warn"}>
+                {system} · {t(`workflows.thermalSources.phases.${status}`, { defaultValue: status })}
+              </li>)}
+          </ul>
+        </details>}
+      {"needs_candidate_formulas" in outputs && outputs.needs_candidate_formulas === true &&
+        <p className="text-warn">{t("workflows.thermalSources.needFormulas")}</p>}
+    </section>
+  );
 }
 
 function readyToEditAgain(run: WorkflowSnapshot): boolean {
@@ -348,6 +433,13 @@ function WorkflowWorkbench({ client, storageKey, workspace, workspacePicker }: {
     setDefinition(original.revision.definition); setEditing(null); setBuiltinSource(null); setSelectedRun(null);
     setView("builder"); setModulePredecessor(""); setSelectedNode(original.revision.definition.nodes[0]?.id ?? null);
     setNotice(t("workflows.temporaryFromRun"));
+  };
+
+  const restartThermalRun = async (runId: string) => {
+    const requestId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (word) => word.toString(16).padStart(8, "0")).join("");
+    const result = await client.restartThermalResearch(runId, requestId);
+    setSelectedRun(result.runId);
+    setSelectedNode(null);
   };
 
   const admit = async (admission: Admission) => {
@@ -1005,13 +1097,23 @@ function WorkflowWorkbench({ client, storageKey, workspace, workspacePicker }: {
                   >
                     {t("workflows.export")}
                   </button>
-                  <button
-                    className={buttonClass}
-                    disabled={busy || !readyToEditAgain(run)}
-                    onClick={() => void act(editRun)}
-                  >
-                    {t("workflows.editAndRerun")}
-                  </button>
+                  {run.thermalCompletion ? (
+                    <button
+                      className={buttonClass}
+                      disabled={busy || !activeEngineStatus?.ready || !["complete", "failed", "cancelled"].includes(run.status)}
+                      onClick={() => void act(() => restartThermalRun(run.runId))}
+                    >
+                      {t("workflows.restartThermalResearch")}
+                    </button>
+                  ) : (
+                    <button
+                      className={buttonClass}
+                      disabled={busy || !readyToEditAgain(run)}
+                      onClick={() => void act(editRun)}
+                    >
+                      {t("workflows.editAndRerun")}
+                    </button>
+                  )}
                 </div>
               </div>
               <figure aria-label={t("workflows.dag.runTitle")} className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
@@ -2164,7 +2266,11 @@ function NodeReceipt({ execution, busy, paused, canRetry, onRetry, onAcknowledge
       <p className="break-words text-xs text-muted">{describeWorkflowNodeSummary(execution.node, t("workflows.joinHint"))}</p>
       {execution.node.kind === "agent" && execution.node.viewpoint && <p className="whitespace-pre-wrap break-words text-xs text-muted">{t("workflows.viewpointAssignment", { viewpoint: execution.node.viewpoint })}</p>}
       {execution.binding && <><dl className="grid gap-1 text-xs text-muted"><div><dt className="inline font-medium text-text">{t("workflows.expert")}{": "}</dt><dd className="inline break-all">{execution.binding.expertId}</dd></div><div><dt className="inline font-medium text-text">{t("workflows.frozenModel")}{": "}</dt><dd className="inline break-all">{execution.binding.modelId}{execution.binding.variant && ` / ${execution.binding.variant}`}</dd></div><div><dt className="inline font-medium text-text">{t("workflows.binding")}{": "}</dt><dd className="inline break-all font-mono">{execution.binding.configurationFingerprint}</dd></div></dl><p className="text-xs text-muted">{t("workflows.boundModelHint")}</p></>}
-      {execution.error && <p className="break-words text-xs text-error">{execution.error}</p>}
+      {execution.error && <p className="break-words text-xs text-error">{execution.error === "Quota or rate limit reached. Check provider usage and retry later."
+        ? t("workflows.modelQuota") : execution.error}</p>}
+      {execution.node.kind === "tool" && execution.node.serverId === "matscope" &&
+        execution.node.toolName === "thermal_research_data" &&
+        <ThermalSourceSummary outputs={lastAttempt?.outputs} />}
       {pending && lastAttempt.sessionId && <div className="space-y-2 rounded-input border border-accent/30 p-3">
         <p className="text-sm font-medium text-text">{t("workflows.approval")}</p><p className="break-all font-mono text-xs text-muted">{pending.action}</p><ul className="space-y-1">{pending.resources.map((resource, index) => <li key={`${index}:${resource}`} className="break-all font-mono text-xs text-muted">{resource}</li>)}</ul>
         <div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={() => onReply(pending.requestId, lastAttempt.sessionId ?? "", "once")}>{t("workflows.allowOnce")}</button><button className={buttonClass} disabled={busy} onClick={() => onReply(pending.requestId, lastAttempt.sessionId ?? "", "reject")}>{t("workflows.reject")}</button></div>

@@ -361,6 +361,29 @@ impl WorkflowHost {
         self.start_temporary_bound(definition, request_id, runtime_inputs, None)
     }
 
+    pub(crate) fn restart_thermal_research(
+        &self,
+        run_id: &str,
+        request_id: &str,
+        guide_sha256: &str,
+    ) -> Result<Snapshot, String> {
+        validation::identity(request_id)?;
+        let source = self.inspect(run_id)?;
+        let Some(mut completion) = source.thermal_completion else {
+            return Err("Select a thermal research run to start again".into());
+        };
+        if !matches!(source.status, RunStatus::Complete | RunStatus::Failed | RunStatus::Cancelled) {
+            return Err("Finish or cancel the thermal research run before starting again".into());
+        }
+        let brief = source.inputs.get("brief").ok_or("Thermal research brief is missing")?;
+        let brief = serde_json::from_value(brief.clone()).map_err(|error| error.to_string())?;
+        let request_hash = thermal::hex_digest(format!("{run_id}:{request_id}").as_bytes());
+        let request_id = format!("thermal-restart-{request_hash}");
+        let definition = thermal::definition(brief, &request_id, guide_sha256)?;
+        completion.delivered = false;
+        self.start_temporary_bound(definition, &request_id, None, Some(completion))
+    }
+
     pub(crate) fn start_temporary_bound(
         &self,
         definition: Definition,
@@ -527,6 +550,11 @@ impl WorkflowHost {
             let run = self.inspect(run_id)?;
             let scheduler = self.require_current_engine(&run)?;
             scheduler.health()?;
+            if let ControlCommand::Retry { node_id } = &command {
+                if self.recover_failed_review(&run, node_id)? {
+                    return self.inspect(run_id);
+                }
+            }
         }
         // Cancel and the last dispatch check share this per-workspace gate.
         // The store lock is released before any native network request.
@@ -607,12 +635,7 @@ impl WorkflowHost {
                 node.status = NodeStatus::Queued;
                 node.error = None;
                 run.scheduler_error = None;
-                for descendant in &mut run.nodes {
-                    if descendant.status == NodeStatus::Blocked && descendant.attempts.is_empty() {
-                        descendant.status = NodeStatus::Queued;
-                        descendant.error = None;
-                    }
-                }
+                requeue_blocked_nodes(&mut run);
             }
             ControlCommand::AcknowledgeInterruption { node_id } => {
                 let node = run
@@ -771,6 +794,71 @@ impl WorkflowHost {
         self.inspect(run_id)
     }
 
+    pub(crate) fn review_request(
+        &self, run_id: &str, node_id: &str, attempt_id: &str, session: &str,
+    ) -> Result<(ExecutionRequest, Option<ArtifactReceipt>), String> {
+        let run = self.inspect(run_id)?;
+        let request = request_for(&self.workspace, &run, node_id)
+            .filter(|request| request.attempt_id == attempt_id && request.session_id.as_deref() == Some(session))
+            .ok_or("The thermal review session does not own the current attempt")?;
+        let path = thermal::review_path(&request).ok_or("This assignment does not accept thermal review submissions")?;
+        let node = matching_node_ref(&run, &request).ok_or("The thermal review attempt is unavailable")?;
+        if run.control == RunControl::Cancelled {
+            return Err("The thermal research run was cancelled".into());
+        }
+        if node.status == NodeStatus::Complete {
+            let receipt = node.attempts.last().and_then(|attempt| attempt.artifacts.iter().find(|receipt| receipt.path == path))
+                .ok_or("The completed review has no artifact receipt")?;
+            return Ok((request, Some(receipt.clone())));
+        }
+        if !matches!(node.status, NodeStatus::Dispatching | NodeStatus::Running | NodeStatus::AwaitingApproval | NodeStatus::RecoveryRequired) {
+            return Err("The thermal review attempt is no longer active".into());
+        }
+        Ok((request, None))
+    }
+
+    fn recover_failed_review(&self, run: &Snapshot, node_id: &str) -> Result<bool, String> {
+        use crate::workflow_runtime::INVALID_EXPERT_HANDOFF;
+        let Some(request) = request_for(&self.workspace, run, node_id) else { return Ok(false); };
+        let recoverable = |node: &NodeExecution| {
+            node.status == NodeStatus::Failed && node.error.as_deref() == Some(INVALID_EXPERT_HANDOFF)
+        };
+        if run.control == RunControl::Cancelled || thermal::review_path(&request).is_none()
+            || !matching_node_ref(run, &request).is_some_and(recoverable) {
+            return Ok(false);
+        }
+        let Some((handoff, receipt)) = self.executor.recover_review(&request) else { return Ok(false); };
+        let mut store = self.lock()?;
+        let mut latest = store.run(&request.run_id)?;
+        if latest.control == RunControl::Cancelled {
+            return Ok(false);
+        }
+        let Some(node) = matching_node(&mut latest, &request) else { return Ok(false); };
+        if node.status == NodeStatus::Complete {
+            return Ok(true);
+        }
+        if !recoverable(node) {
+            return Ok(false);
+        }
+        let Ok(artifacts) = validation::handoff(&self.workspace, &request, &handoff) else { return Ok(false); };
+        if !artifacts.contains(&receipt) {
+            return Ok(false);
+        }
+        let attempt = node.attempts.last_mut().ok_or("Attempt was not found")?;
+        attempt.handoff = Some(handoff);
+        attempt.artifacts = artifacts;
+        attempt.status = NodeStatus::Complete;
+        attempt.updated_at = timestamp();
+        attempt.error = None;
+        node.status = NodeStatus::Complete;
+        node.error = None;
+        requeue_blocked_nodes(&mut latest);
+        derive_status(&mut latest);
+        store.save_run(&mut latest, "node.review_recovered", Some(node_id), Some(&request.attempt_id),
+            "Recovered the submitted review from the original expert session and its verified artifact")?;
+        Ok(true)
+    }
+
     pub fn fork_run(
         &self,
         run_id: &str,
@@ -788,6 +876,9 @@ impl WorkflowHost {
             return Ok(existing);
         }
         let old = self.inspect(run_id)?;
+        if old.thermal_completion.is_some() {
+            return Err("Use Run again from scratch for thermal research".into());
+        }
         if old.control == RunControl::Running
             && !matches!(
                 old.status,
@@ -1412,6 +1503,15 @@ impl WorkflowHost {
             Observation::Completed(value) => {
                 Some(validation::handoff(&self.workspace, request, value))
             }
+            Observation::ReviewCompleted { handoff, receipt } => {
+                Some(validation::handoff(&self.workspace, request, handoff).and_then(|artifacts| {
+                    if artifacts.contains(receipt) {
+                        Ok(artifacts)
+                    } else {
+                        Err(format!("Review changed after submit_review: {}", receipt.path))
+                    }
+                }))
+            }
             Observation::CompletedWithOutputs { handoff, .. } => {
                 Some(validation::handoff(&self.workspace, request, handoff))
             }
@@ -1453,7 +1553,7 @@ impl WorkflowHost {
                 attempt.error = None;
                 node.error = None;
             }
-            Observation::Completed(handoff) => {
+            Observation::Completed(handoff) | Observation::ReviewCompleted { handoff, .. } => {
                 match checked.ok_or("Missing handoff validation")? {
                     Ok(receipts) => {
                         node.status = if handoff.status == HandoffStatus::Complete {
@@ -2186,6 +2286,9 @@ impl WorkflowHost {
                     let out = serde_json::json!({ "text": handoff.summary });
                     return Ok((handoff, Some(out), receipts));
                 }
+                Observation::ReviewCompleted { .. } => {
+                    return Err("Thermal review submissions require a tracked workflow attempt".into());
+                }
                 Observation::CompletedWithOutputs {
                     handoff, outputs, ..
                 } => {
@@ -2754,6 +2857,20 @@ fn matching_node<'a>(
         return None;
     }
     Some(node)
+}
+
+fn matching_node_ref<'a>(run: &'a Snapshot, request: &ExecutionRequest) -> Option<&'a NodeExecution> {
+    run.nodes.iter().find(|node| node.node.id() == request.node_id
+        && node.attempts.last().is_some_and(|attempt| attempt.id == request.attempt_id && attempt.generation == request.generation))
+}
+
+fn requeue_blocked_nodes(run: &mut Snapshot) {
+    for node in &mut run.nodes {
+        if node.status == NodeStatus::Blocked && node.attempts.is_empty() {
+            node.status = NodeStatus::Queued;
+            node.error = None;
+        }
+    }
 }
 
 fn validated_upstream_receipts(

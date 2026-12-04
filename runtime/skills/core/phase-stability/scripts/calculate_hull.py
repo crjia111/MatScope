@@ -13,7 +13,7 @@ KJMOL_TO_EV = 1 / 96.4853321233
 
 
 def read_phase(row, pressure):
-    from pymatgen.core import Structure
+    from pymatgen.core import Composition, Structure
     receipt = row["relaxation"]
     if file_identity(receipt["path"]) != receipt:
         raise ValueError("Relaxation artifact changed")
@@ -26,6 +26,8 @@ def read_phase(row, pressure):
     if file_identity(ref["path"]) != ref:
         raise ValueError("Relaxed phase structure changed")
     structure = Structure.from_file(workspace_path(ref["path"]))
+    if "formula" in row and structure.composition.reduced_composition != Composition(row["formula"]).reduced_composition:
+        raise ValueError(f"Relaxed structure composition differs for {row['id']}")
     energy = result["final_energy_eV"] + pressure * structure.volume * GPA_A3_TO_EV
     if not math.isfinite(energy):
         raise ValueError("Phase energy is nonfinite")
@@ -57,7 +59,6 @@ def pinned_model(expected):
 
 
 def assess(manifest, finite_temperature):
-    from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram
     candidate_id = manifest["candidate"]["id"]
     pressure = manifest.get("pressure_GPa", 0) if finite_temperature else 0
     temperature = manifest["temperature_K"] if finite_temperature else 0
@@ -65,37 +66,47 @@ def assess(manifest, finite_temperature):
         raise ValueError("Invalid thermodynamic temperature or pressure")
     if manifest.get("reference_coverage") != "complete":
         raise ValueError("The competing phase set is incomplete")
+    if query := manifest.get("reference_query"):
+        if file_identity(query["path"]) != query:
+            raise ValueError("Competing phase search artifact changed")
     rows = [manifest["candidate"], *manifest["references"]]
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError("Phase IDs must be unique")
-    entries, evidence, settings, model = [], [], set(), None
-    for row in rows:
-        structure, ref, receipt, energy = read_phase(row, pressure)
-        settings.add((receipt["model_sha256"], receipt["fmax_eV_A"]))
+    phases = [read_phase(row, pressure) for row in rows]
+    settings = {(receipt["model_sha256"], receipt["fmax_eV_A"]) for _, _, receipt, _ in phases}
+    if len(settings) != 1:
+        raise ValueError("Phases use different MatterSim checkpoints or force thresholds")
+    model_hash, _ = next(iter(settings))
+    elements = set(phases[0][0].composition.elements)
+    reference_elements = [set(structure.composition.elements) for structure, _, _, _ in phases[1:]]
+    if any(not symbols <= elements for symbols in reference_elements):
+        raise ValueError("Reference phases must belong to the candidate's chemical system")
+    endpoints = {element for symbols in reference_elements if len(symbols) == 1 for element in symbols}
+    if elements - endpoints:
+        missing = ", ".join(sorted(element.symbol for element in elements - endpoints))
+        raise ValueError(f"Missing elemental reference endpoints: {missing}")
+
+    from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram
+
+    entries, evidence = [], []
+    model = pinned_model(model_hash) if finite_temperature else None
+    for row, (structure, ref, _, energy) in zip(rows, phases):
         if finite_temperature:
-            if model is None:
-                model = pinned_model(receipt["model_sha256"])
             energy += vibrational_energy(ref["path"], model, temperature)
         if not math.isfinite(energy):
             raise ValueError("Free energy is nonfinite")
         entries.append(PDEntry(structure.composition, energy, name=row["id"]))
         evidence.append({"id": row["id"], "structure": ref, "relaxation": row["relaxation"],
                          "energy_eV": energy})
-    if len(settings) != 1:
-        raise ValueError("Phases use different MatterSim checkpoints or force thresholds")
-    elements = entries[0].composition.elements
-    if any(not set(entry.composition.elements) <= set(elements) for entry in entries[1:]):
-        raise ValueError("Reference phases must belong to the candidate's chemical system")
-    if len(entries) < 2:
-        raise ValueError("No competing phases were supplied")
     hull = PhaseDiagram(entries)
     decomposition, distance = hull.get_decomp_and_e_above_hull(entries[0])
+    distance = float(distance)
     return {"schema_version": 1, "status": "completed", "candidate_id": candidate_id,
             "structure": evidence[0]["structure"], "temperature_K": temperature, "pressure_GPa": pressure,
             "method": "harmonic_fixed_volume" if finite_temperature else "static_energy",
-            "energy_above_hull_eV_per_atom": float(distance), "stable_on_hull": distance <= 1e-6,
+            "energy_above_hull_eV_per_atom": distance, "stable_on_hull": distance <= 1e-6,
             "decomposition": [{"id": phase.name, "amount": float(amount)} for phase, amount in decomposition.items()],
-            "model_sha256": next(iter(settings))[0], "phases": evidence}
+            "model_sha256": model_hash, "phases": evidence}
 
 
 def run():

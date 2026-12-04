@@ -24,7 +24,10 @@ identify gaps when the evidence is incomplete. Use tables for single
 temperatures and describe the limits of the sampled phonon path.
 
 For another formal research report, publish an authored Markdown draft with
-`publish-report --input <draft.md>`. Use `--status partial` as needed.
+`publish-report --input <draft.md>`. Organize the draft as objective, key
+findings, topic-specific evidence, limitations, and references. Keep working
+paths, operation names, execution diagnostics and process reflection in
+workspace records. Use `--status partial` when evidence is missing.
 Repeat `--attachment` for checked files named in the draft under
 `structures/` or `figures/`, and `--evidence` for supporting workspace files.
 Use report-relative attachment links and cite external sources. Both report

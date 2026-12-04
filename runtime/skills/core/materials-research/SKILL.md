@@ -33,17 +33,28 @@ shared memory, local checkpoints, and final synthesis.
 
 In MatScope use `start_thermal_research` immediately after establishing the
 research brief for an integrated thermal-conductivity goal. Supply a literature
-query, required elements, candidate formulas where justified, competing phase
-formulas, and a conductivity point or range in W/(m K). Record explicit
-temperature, pressure, budgets and experiment intent. Set `report_language`
+query, required elements, and a conductivity point or range in W/(m K).
+Set `formulas` to the user's explicit target compositions. Put comparison
+compositions in `reference_formulas`. Leave `formulas` empty when the host
+needs to discover candidates from elements. Set `experiment` only when the
+user requests a preparation or experimental validation plan. Record explicit
+temperature, pressure and budgets. `known_limit` caps known comparison structures.
+`phase_reference_limit` caps competing phase relaxations across the requested
+systems and defaults to 10. Set a higher limit explicitly when the phase search
+identifies additional distinct references. `transport_limit` caps candidates sent to RTA, and
+`transport_timeout_seconds` defaults to 7200 per candidate. Set `report_language`
 to `zh` or `en` according to the requested report language or the language
 of the request. Set `report_archive` only when the user requests a ZIP or
 packaged delivery. The workflow host runs
 the fixed operations and returns the checked recommendation list to the
 originating primary conversation. Give the conclusion, relevant evidence gaps
 and links to the report stage's `delivery_files`. Preserve an empty formal
-recommendation list. The procedure below describes the legacy direct
-route for targets outside the host workflow.
+recommendation list. The literature stages use keyless Crossref and DataCite,
+try open full text for up to five papers per stage, and report coverage by
+composition. Continue approved calculations for candidates with a literature
+gap when their other checks pass. Treat the results as exploratory and keep
+unsupported novelty and benchmark claims unverified. The procedure below
+describes the legacy direct route for targets outside the host workflow.
 
 For a request to recommend materials from elements and a conductivity target,
 use five specialists: literature-researcher, materials-data (candidate discovery
@@ -183,11 +194,25 @@ Read the handoffs and inspect the artifacts before drawing conclusions. Compare
 phases, conditions, units, and methods before combining values. Keep conflicting
 evidence visible and distinguish a missing result from a negative finding.
 
-Answer the user's question with the evidence, citations, artifact paths,
-limitations, and next steps. Do not forward raw specialist responses as the final
-answer or treat planned work as completed. Save shared facts to the workspace's
-knowledge files, append the cycle's self-review to today's notes, and make local
-checkpoints under the workspace rules. Do not configure a remote or push.
+For a formal report on the generic route, load `research-report` before
+drafting. Write the objective, key findings, topic-specific evidence,
+limitations, and references in that order, in the user's language. Keep
+run IDs, execution details, internal workspace paths, candidate rejection
+lists and reflection in workspace records. Summarize coverage limitations in
+scientific terms. Keep a conditional lead distinct from a formal recommendation.
+
+Treat an authored Markdown file as a draft until
+`run_science_skill` completes `research-report/publish-report`. Pass the draft
+as `--input`, checked figures and paired recommended structures as
+`--attachment`, and supporting scientific records as `--evidence`.
+Set `--status partial` when evidence is missing and `--bundle` when requested.
+Use the returned `delivery_files` for the report and attachment links. If
+publication fails, report the verified result and publication gap in chat.
+
+Answer the user's question with the conclusion, material evidence gaps and
+openable deliverables. Save shared facts to the workspace's knowledge files,
+append the cycle's self-review to today's notes, and make local checkpoints
+under the workspace rules. Do not configure a remote or push.
 
 The independent reviewer remains a separate read-only review role controlled by
 the user and workbench. Do not delegate research to it, change its instructions,
@@ -199,9 +224,11 @@ For a complete workflow, select a new workspace-relative run directory, such as
 `research/<run-id>/`, and give each branch its own output directory. Keep the
 brief and stage handoffs there, source evidence under `literature/` and `data/`,
 the candidate manifest and structures under `candidates/`, calculation inputs,
-logs and outputs under `calculations/<candidate-id>/`, and the comparison and
-recommendation under `recommendation/`. These are output conventions, not
-files that already exist or an additional session database.
+logs and outputs under `calculations/<candidate-id>/`, and the comparison,
+recommendation notes and report draft under `recommendation/`. The published
+report lives in the output directory returned by the report operation. These
+are output conventions, not files that already exist or an additional session
+database.
 
 The primary records which stages are complete, partial, blocked, or unnecessary
 and verifies the referenced files before resuming work. Reuse valid outputs;

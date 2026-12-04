@@ -189,14 +189,22 @@ def research_evidence(row, brief):
             or not finite(threshold, positive=True) or force > threshold
             or not relaxation.get("model_sha256")):
         raise ValueError("Converged MatterSim relaxation evidence is required")
+    literature_complete = True
     for stage, identity in (("original", original), ("relaxed", relaxed)):
         novelty = read_json(reference(row[f"{stage}_novelty"]))
+        coverage = novelty.get("coverage", {})
+        gaps = set(novelty.get("gaps", []))
+        unverified = novelty.get("unverified_records", [])
+        literature_gap = (coverage.get("literature", {}).get("status") == "incomplete"
+                          and novelty.get("novelty_status") == "incomplete" and gaps == {"literature"}
+                          and all(item.get("source") == "literature" for item in unverified))
+        complete = (coverage.get("literature", {}).get("status") == "complete"
+                    and novelty.get("novelty_status") == "no_equivalent_found" and not gaps and not unverified)
         if (novelty.get("candidate_id") != row["candidate_id"] or novelty.get("stage") != stage
-                or novelty.get("structure") != identity or novelty.get("novelty_status") != "no_equivalent_found"
-                or novelty.get("matches") or novelty.get("gaps") or novelty.get("unverified_records")
-                or any(novelty.get("coverage", {}).get(source, {}).get("status") != "complete"
-                       for source in ("literature", "cod", "mp", "oqmd", "aflow"))):
+                or novelty.get("structure") != identity or novelty.get("matches") or not (complete or literature_gap)
+                or any(coverage.get(source, {}).get("status") != "complete" for source in ("cod", "mp", "oqmd", "aflow"))):
             raise ValueError(f"{stage.capitalize()} novelty assessment did not pass the literature and four-source check")
+        literature_complete &= complete
         reference(novelty["manifest"])
     phonon = read_json(reference(row["phonon"]))
     if phonon.get("input_identity") != relaxed or phonon.get("status") != "completed":
@@ -226,15 +234,13 @@ def research_evidence(row, brief):
             raise ScreeningRejection(f"Phase stability did not pass {name}")
         if hull.get("stable_on_hull") is not True:
             raise ValueError(f"Phase stability did not pass {name}")
-    return relaxed, relaxation["model_sha256"]
+    return relaxed, relaxation["model_sha256"], literature_complete
 
 
-def eligible_structure(row, brief):
-    try:
-        research_evidence(row, brief)
-        return True
-    except (OSError, ValueError, TypeError, KeyError, StopIteration):
-        return False
+def evidence_failure(error):
+    if isinstance(error, KeyError):
+        return f"Required evidence is missing: {error.args[0]}"
+    return str(error) or "Required screening evidence is incomplete"
 
 
 def screen_research(manifest, *, rank):
@@ -251,9 +257,9 @@ def screen_research(manifest, *, rank):
             continue
         record = {key: row.get(key) for key in ("candidate_id", "formula", "origin_type", "structure",
                   "relaxed_structure", "original_novelty", "relaxed_novelty", "phonon", "hull",
-                  "free_energy_hull", "transport", "prediction")}
+                  "free_energy_hull", "hull_assessments", "transport", "transport_status", "prediction")}
         try:
-            relaxed, model = research_evidence(row, manifest)
+            relaxed, model, literature_complete = research_evidence(row, manifest)
             if temperature == 300:
                 prediction = read_json(reference(row["prediction"]))
                 if not any(p.get("method") == "kappa_p" and p.get("temperature_K") == 300
@@ -263,6 +269,9 @@ def screen_research(manifest, *, rank):
                     raise ValueError("Required 300 K AI4Kappa screening is missing")
             if row.get("transport_budget_exhausted") and row.get("transport") is None:
                 raise ScreeningRejection("Candidate was outside the approved transport budget")
+            state = row.get("transport_status") or {}
+            if state.get("status") in {"blocked", "failed", "timed_out", "not_converged"}:
+                raise ValueError(state["reason"])
             transport = read_json(reference(row["transport"]))
             value = transport["thermal_conductivity_W_mK"]
             if (transport.get("method") != "phono3py_rta" or transport.get("temperature_K") != temperature
@@ -273,12 +282,17 @@ def screen_research(manifest, *, rank):
             distance = target_distance(target, value)
             in_scope = (distance == 0 if target["kind"] == "range" else
                         distance <= target.get("tolerance", float("inf")))
+            recommend = in_scope and literature_complete
+            reason = None if in_scope else "Computed conductivity falls outside the target"
+            if not literature_complete:
+                record["literature_status"] = "incomplete"
+                reason = "Literature evidence is incomplete. Novelty remains unverified."
+                evidence_gap_ids.append(row["candidate_id"])
             record.update(thermal_conductivity_W_mK=value, distance_W_mK=distance,
-                          validation="eligible" if in_scope else "conditional",
-                          reason=None if in_scope else "Computed conductivity falls outside the target")
-            (shortlist if in_scope else leads).append(record)
+                          validation="eligible" if recommend else "conditional", reason=reason)
+            (shortlist if recommend else leads).append(record)
         except (OSError, ValueError, TypeError, KeyError, StopIteration) as error:
-            reason = str(error) if not isinstance(error, KeyError) else f"Required evidence is missing: {error.args[0]}"
+            reason = evidence_failure(error)
             excluded = bool(row.get("failure") and "matches" in row["failure"])
             if not (excluded or isinstance(error, ScreeningRejection)):
                 evidence_gap_ids.append(row["candidate_id"])
@@ -287,11 +301,14 @@ def screen_research(manifest, *, rank):
     if rank:
         shortlist.sort(key=lambda row: (row["distance_W_mK"], row["candidate_id"]))
         leads.sort(key=lambda row: (row["distance_W_mK"], row["candidate_id"]))
+    references = manifest.get("references", [])
+    known_ids = {ref.get("candidate_id") for ref in references}
+    references = [*references, *[ref for ref in manifest.get("phase_references", []) if ref.get("candidate_id") not in known_ids]]
     return {"schema_version": 2, "status": "completed", "ranking_method": "phono3py_rta",
             "temperature_K": temperature, "target": target, "unit": "W/(m K)", "candidates": rows,
             "shortlist": shortlist[:limit], "generated_alternatives": leads[:1],
             "unresolved": [row for row in rows if row["validation"] != "eligible"], "evidence_gap_ids": evidence_gap_ids,
-            "references": manifest.get("references", []), "limitations": [
+            "references": references, "limitations": [
                 "Novelty is limited to the recorded literature and database search scope.",
                 "Conductivity and stability describe the selected model, convergence tests and phase references."
             ]}

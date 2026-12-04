@@ -733,6 +733,9 @@ export class WorkflowClient {
   async beginThermalResearch(goal: string): Promise<string> {
     return text(object(await this.request("beginThermalResearch", { goal })).sessionId);
   }
+  async restartThermalResearch(runId: string, requestId: string): Promise<WorkflowSnapshot> {
+    return snapshot(await this.request("restartThermalResearch", { runId, requestId }));
+  }
   async capabilities(): Promise<WorkflowCapabilities> {
     const entry = object(await this.request("capabilities"));
     return {

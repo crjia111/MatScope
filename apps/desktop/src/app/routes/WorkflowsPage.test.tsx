@@ -65,6 +65,14 @@ function setup(options: { runs?: WorkflowSnapshot[]; project?: SavedWorkflow[]; 
       case "list": return { schemaVersion: 1, drafts: [], runs };
       case "library": return { project, builtin };
       case "beginThermalResearch": return { sessionId: "thermal-primary" };
+      case "restartThermalResearch": {
+        const original = runs.find((item) => item.runId === data.runId);
+        if (!original?.thermalCompletion || typeof data.requestId !== "string") throw new Error("Invalid thermal rerun");
+        const fresh = { ...snapshot(researchDefinition), runId: "thermal-rerun", status: "running", control: "running",
+          thermalCompletion: original.thermalCompletion } as const;
+        runs = [...runs, fresh];
+        return fresh;
+      }
       case "experts": return { experts: loadedExperts.values };
       case "engineStatus": return status();
       case "installEngine": {
@@ -161,6 +169,54 @@ beforeEach(async () => {
 });
 
 describe("temporary workflows, explicit library saves, and native run controls", () => {
+  it("shows thermal data coverage without opening attempt details", async () => {
+    const user = userEvent.setup();
+    const run = snapshot({ ...emptyDefinition, nodes: [{
+      kind: "tool", id: "data", serverId: "matscope", toolName: "thermal_research_data",
+      arguments: {}, dependsOn: [], outputContract: { artifacts: [], requireEvidence: false },
+    }, {
+      kind: "agent", id: "data-review", expertId: "materials-data", goal: "Review database evidence",
+      model: { kind: "inherit-expert" }, dependsOn: ["data"], inputs: [], viewpoint: null,
+      outputContract: { artifacts: [], requireEvidence: false },
+    }] });
+    run.nodes[0].status = "complete";
+    run.nodes[0].attempts = [{
+      id: "attempt-1", index: 1, generation: 1, status: "complete", sessionId: null,
+      createdAt: 1, updatedAt: 1, inputReceipts: [], handoff: null, artifacts: [],
+      pendingApproval: null, error: null, outputs: {
+        source_summary: {
+          aflow: { attempted: 4, failed: 0, skipped: 0, zero_hits: 1, incomplete: 1 },
+          oqmd: { attempted: 2, failed: 2, skipped: 2, reason: "server_error", http_status: 502,
+            skipped_reasons: { source_unavailable: 2 } },
+          mc3d: { attempted: 1, failed: 0, skipped: 0, records: 5, structures: 5,
+            url: "https://optimade.materialscloud.org/main/mc3d-pbesol-v2/v1/structures/fixture" },
+        },
+        phase_coverage: { "Ag-Se": "truncated" },
+      },
+    }];
+    run.nodes[1].status = "failed";
+    run.nodes[1].error = "Quota or rate limit reached. Check provider usage and retry later.";
+    run.nodes[1].binding = {
+      expertId: "materials-data", modelId: "fixture/review-model", variant: null,
+      configurationFingerprint: "fixture", profileRevision: "fixture", runtimeVersion: "fixture",
+    };
+    setup({ runs: [run] });
+    await user.click(await screen.findByRole("button", { name: "Evidence review Paused" }));
+    expect(screen.getByRole("heading", { name: "Material database coverage" })).toBeVisible();
+    expect(screen.getByText("4 checked · 0 failed · 0 skipped")).toBeVisible();
+    expect(screen.getByText("Queries with no matches (1)")).toBeVisible();
+    expect(screen.getByText("Results with incomplete coverage (1)")).toBeVisible();
+    expect(screen.getByText("Database service failed (HTTP 502)")).toBeVisible();
+    expect(screen.getByText("Skipped after repeated failures (2)")).toBeVisible();
+    expect(screen.getByText("5 matching records · 5 usable structures")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open Materials Cloud MC3D record" })).toHaveAttribute(
+      "href", "https://optimade.materialscloud.org/main/mc3d-pbesol-v2/v1/structures/fixture");
+    await user.click(screen.getByText("Materials Project competing phase coverage"));
+    expect(screen.getByText("Ag-Se · Result limit reached")).toBeVisible();
+    expect(screen.getByText("fixture/review-model")).toBeVisible();
+    expect(screen.getByText("Quota or rate limit reached. Check provider usage and retry later.")).toBeVisible();
+  });
+
   it("renders two actual workflow tables and opens a separate builder without automatically saving", async () => {
     const user = userEvent.setup(); const { request } = setup();
     expect(await screen.findByRole("table", { name: "Built-in workflows" })).toBeInTheDocument();
@@ -231,6 +287,21 @@ describe("temporary workflows, explicit library saves, and native run controls",
     await user.click(screen.getByRole("button", { name: "Start thermal materials research" }));
     await waitFor(() => expect(request).toHaveBeenCalledWith("beginThermalResearch", { goal: "Find new SiC phases" }, undefined));
     expect(request.mock.calls.some(([operation]) => operation === "startTemporary")).toBe(false);
+  });
+
+  it("starts a new thermal run from a failed run through the dedicated host operation", async () => {
+    const user = userEvent.setup();
+    const original = snapshot(researchDefinition);
+    original.status = "failed";
+    original.thermalCompletion = { sessionId: "thermal-primary", primaryAgent: "build", delivered: true };
+    const { request } = setup({ runs: [original] });
+    await user.click(await screen.findByRole("button", { name: "Evidence review Failed" }));
+    await user.click(screen.getByRole("button", { name: "Run again from scratch" }));
+    expect(await screen.findByText("thermal-rerun")).toBeVisible();
+    expect(request).toHaveBeenCalledWith("restartThermalResearch", {
+      runId: original.runId, requestId: expect.stringMatching(/^[0-9a-f]{32}$/),
+    }, undefined);
+    expect(request.mock.calls.some(([operation]) => ["export", "startTemporary", "fork"].includes(operation))).toBe(false);
   });
 
   it("runs a temporary workflow directly and never adds it to the saved library", async () => {
