@@ -232,7 +232,11 @@ export async function runScience(
     }));
   const readiness = JSON.parse(doctor.trim());
   if (input.action === "doctor" || readiness.status !== "ready") return readiness;
-  const codeHash = await codeDigest(join(directory, "scripts"));
+  let codeHash = await codeDigest(join(directory, "scripts"));
+  if (input.skill === "thermal-conductivity") {
+    codeHash = createHash("sha256").update(codeHash)
+      .update(await readFile(join(directory, "..", "thermal-screening", "scripts", "runtime.py"))).digest("hex");
+  }
   const digest = createHash("sha256").update(codeHash)
     .update(JSON.stringify([input.skill, input.operation, args, config, readiness.environment, credentials.MODEL_USE, credentials.OPENAI_BASE_URL]));
   for (const identity of await inputDigests(root, inputs)) digest.update(identity);

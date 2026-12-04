@@ -7,7 +7,9 @@ metadata:
 
 # Literature discovery and catalogs
 
-Use search-papers with query, sources and limit, or search-by-author with an author. Available adapters are arXiv, Semantic Scholar and configured Tavily. Tavily web/news results remain web evidence. Preserve stable IDs, queries, access limits and source failures. Do not infer full-text methods from metadata.
+Use search-papers with query, sources and limit, or search-by-author with an author. Available adapters are arXiv, Semantic Scholar and configured Tavily, plus Crossref and DataCite for DOI-linked literature discovery without an API key. Tavily web/news results remain web evidence. Preserve stable IDs, queries, access limits and source failures. Do not infer full-text methods from metadata.
+
+Use `--offset` with Crossref alone for bounded follow-up pages. For materials, search formula, chemical name, and sourced mineral or structure-family terms as separate queries. A related-material hit needs composition and phase verification before use as evidence for the target material.
 
 Use plan-search only when an OpenAI-compatible service is configured. Catalog selection, import, filtering and CSV operations can use existing local files. Pass actual returned papers.json paths to later tasks. Full-text reading belongs to paper-analysis. For thermal research, collect reported materials, composition/phase, 300 K conductivity definition and preparation sources; distinguish total and lattice conductivity.
 

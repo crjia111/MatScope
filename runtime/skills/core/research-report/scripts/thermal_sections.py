@@ -99,7 +99,7 @@ def literature_records(paths):
     for path in paths:
         summary = read_json(path)
         searches.append({"summary": file_identity(path), "complete": bool(summary.get("search_complete")),
-                         "date": summary.get("date")})
+                         "date": summary.get("date"), "formula_evidence": summary.get("formula_evidence", {})})
         for catalogue in summary["catalogues"]:
             catalogues.append({"query": clean_text(catalogue["query"]),
                                "catalogue": catalogue["catalogue"],
@@ -117,6 +117,9 @@ def literature_records(paths):
                     if file_identity(item["fulltext"]["path"]) != item["fulltext"]:
                         raise ValueError("Literature full text changed after collection")
                     record["fulltext"] = item["fulltext"]
+                for field in ("sources", "queries"):
+                    if item.get(field):
+                        record[field] = list(dict.fromkeys([*record.get(field, []), *item[field]]))
     return searches, catalogues, papers
 
 
@@ -141,7 +144,8 @@ def literature_benchmarks(review, papers):
         if (not paper.get("fulltext") or not isinstance(entry.get("formula"), str) or not entry["formula"]
                 or entry.get("evidence_type") not in ("measured", "calculated")
                 or entry.get("property") != "lattice"
-                or unit not in ("W/(m K)", "W/mK", "W/m K", "W m−1 K−1", "W m-1 K-1", "W m⁻¹ K⁻¹")
+                or unit not in ("W/(m K)", "W/mK", "W/m K", "W m−1 K−1", "W m-1 K-1", "W m⁻¹ K⁻¹",
+                                "W·m−1 K−1", "W·m−1·K−1")
                 or not all(type(value) in {int, float} and math.isfinite(value) and value > 0 for value in values)
                 or type(start) is not int or type(end) is not int or not 0 <= start < end <= start + 1500):
             rejected += 1
@@ -161,7 +165,8 @@ def literature_benchmarks(review, papers):
     return matches, rejected
 
 
-def render(screening, brief, recommendations, leads, plans, papers, benchmarks, *, language, experiment, incomplete):
+def render(screening, brief, recommendations, leads, plans, papers, benchmarks, *, language, experiment, incomplete,
+           formula_coverage=None):
     def t(english, chinese):
         return chinese if language == "zh" else english
 
@@ -238,6 +243,11 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
         lines.append(empty)
 
     section("Literature and inverse design strategy", "文献调研与逆向设计策略")
+    if formula_coverage:
+        table(lines, t(("Target composition", "Direct matches", "Related leads", "Full texts", "Verified κL benchmarks"),
+                       ("目标化学式", "直接匹配", "近缘线索", "已获取全文", "已核实晶格热导率基准")),
+              ((text(formula), len(row["direct_papers"]), len(row["related_papers"]), len(row["fulltext_papers"]),
+                row["verified_benchmarks"]) for formula, row in formula_coverage.items()))
     comparable = [row for row in benchmarks if row["temperature_K"] == screening["temperature_K"]]
     if comparable:
         rows = []
@@ -331,7 +341,60 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
                         f"{ident} 的采样路径谐波声子色散")
             lines.extend(("", f"![{caption}]({figure})", "", caption + "."))
 
+    hull_gaps = {
+        "reference_query_incomplete": t("Competing phase search incomplete", "竞争相检索不完整"),
+        "reference_structures_missing": t("Reference structures missing", "缺少参考相结构"),
+        "reference_selection_missing": t("Reference selection unavailable", "缺少参考相筛选记录"),
+        "reference_budget_exhausted": t("Reference relaxation budget exhausted", "参考相弛豫预算耗尽"),
+        "reference_relaxation_failed": t("Reference relaxation unavailable", "参考相弛豫未完成"),
+        "elemental_endpoints_missing": t("Elemental endpoints missing", "缺少单质端点"),
+        "candidate_relaxation_unavailable": t("Candidate relaxation unavailable", "候选弛豫未完成"),
+        "calculation_failed": t("Calculation failed", "计算失败"),
+    }
+    query_gaps = {
+        "truncated": t("result limit reached", "达到检索条数上限"),
+        "timeout": t("request timed out", "请求超时"),
+        "server_error": t("provider server error", "数据源服务端错误"),
+        "network": t("network error", "网络错误"),
+        "rate_limit": t("provider rate limit reached", "数据源限流"),
+        "access_denied": t("provider access denied", "数据源拒绝访问"),
+        "connector_missing": t("connector is unconfigured", "未配置数据源连接器"),
+        "connector_disabled": t("connector is disabled", "数据源连接器已停用"),
+        "connector_not_allowed": t("connector is unavailable to this project", "当前项目无法使用数据源连接器"),
+        "credential_missing": t("provider credential unavailable", "数据源凭据不可用"),
+        "credential_unavailable": t("provider credential unavailable", "数据源凭据不可用"),
+        "credential_unconfigured": t("provider credential unconfigured", "未配置数据源凭据"),
+        "search_unavailable": t("search evidence unavailable", "缺少检索记录"),
+        "query_failed": t("request failed", "请求失败"),
+    }
+    for row in screening.get("candidates", []):
+        for kind, assessment in (row.get("hull_assessments") or {}).items():
+            label = t("Static hull", "静态凸包") if kind == "hull" else t("Free-energy hull", "自由能凸包")
+            reasons = []
+            for gap in assessment["gaps"]:
+                reason = hull_gaps.get(gap["reason"], text(gap["reason"]))
+                if detail := gap.get("detail"):
+                    reason += " (" + query_gaps.get(detail, text(detail))
+                    if status := gap.get("http_status"):
+                        reason += f", HTTP {status}"
+                    reason += ")"
+                if formulas := gap.get("formulas"):
+                    reason += " — " + ", ".join(text(formula) for formula in formulas)
+                reasons.append(reason)
+            lines.append(f"- {text(row['formula'])} ({text(row['candidate_id'])}) · {label} · "
+                         + t("Not assessed", "未评估") + " — " + " · ".join(reasons) + ".")
+
     section("Thermal transport and physical mechanism", "热输运性质与低热导率物理机制")
+    transport_labels = {
+        "blocked": t("Transport prerequisites unavailable", "输运依赖或模型不可用"),
+        "timed_out": t("Transport time budget exceeded", "输运计算超时"),
+        "failed": t("Transport calculation failed", "输运计算失败"),
+        "not_converged": t("Transport convergence check failed", "输运未通过收敛检查"),
+    }
+    for row in candidates:
+        transport = row.get("transport_status") or {}
+        if label := transport_labels.get(transport.get("status")):
+            lines.append(f"- {text(row['formula'])} ({text(row['candidate_id'])}) · {label}.")
     comparison = [*recommendations, *[row for row in leads if conductivity(row) != uncalculated]]
     if comparison:
         values = []
@@ -354,14 +417,17 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
         lines.append(f"- **{label}** — {text(row.get('formula'))} ({text(row['candidate_id'])}). "
                      + t("Target distance", "与目标的距离") + f" {number(row.get('distance_W_mK'), unknown)} W/(m K).")
     for row in leads:
-        if row.get("validation") == "conditional" or row.get("match") == "predicted_outside_range":
+        label = t("Conditional lead", "条件性线索")
+        if row.get("literature_status") == "incomplete":
+            label = t("Exploratory result", "探索结果")
+            reason = t("Literature evidence is incomplete. Novelty remains unverified.", "文献证据不足，新颖性待核实。")
+        elif row.get("validation") == "conditional" or row.get("match") == "predicted_outside_range":
             reason = t("Conductivity is outside the target.", "热导率超出目标范围。")
         elif not row.get("phonon"):
             reason = t("Verified sampled phonon evidence is missing.", "缺少经核验的声子色散结果。")
         else:
             reason = t("The candidate did not pass formal selection.", "该候选未通过正式遴选。")
-        lines.append(t("Conditional lead", "条件性线索") + f" — {text(row.get('formula'))} ({text(row['candidate_id'])}). "
-                     + reason)
+        lines.append(label + f" — {text(row.get('formula'))} ({text(row['candidate_id'])}). " + reason)
     lines.append(t("Cost, environmental impact and synthesizability require separate supporting evidence.",
                    "成本、环境影响和合成可行性需要独立证据。"))
     gap_labels = {

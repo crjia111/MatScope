@@ -1127,12 +1127,18 @@ fn check_workflow_origin(req: &Request, ctx: &Ctx, operation: &str) -> Result<()
         if operation == "startThermalResearch" {
             return Err((403, "Thermal research must be dispatched by its primary session".into()));
         }
+        if operation == "submitReview" {
+            return Err((403, "Thermal review submission requires its expert session".into()));
+        }
         return Ok(());
     };
     if operation == "beginThermalResearch" {
         return Err((403, "Agent sessions cannot create new primary thermal research conversations".into()));
     }
-    if operation == "startThermalResearch" {
+    if operation == "restartThermalResearch" {
+        return Err((403, "Thermal research reruns require an operator request".into()));
+    }
+    if matches!(operation, "startThermalResearch" | "submitReview") {
         let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or_default();
         if body.pointer("/input/sessionId").and_then(serde_json::Value::as_str) != Some(origin) {
             return Err((403, "Thermal research completion belongs to the originating session".into()));

@@ -1,20 +1,54 @@
 """Run approved, fixed skill operations for a thermal research workflow stage."""
 import argparse
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
+from datetime import datetime, timezone
+from fractions import Fraction
 import hashlib
+from html import unescape
 from importlib.metadata import distributions
 import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
-from datetime import datetime, timezone
+from time import monotonic
 
 from common import PROJECT_ROOT, file_identity, read_json, redact, workspace_path, write_json
+from phase_references import assess_references, chemical_system, select_references
 
 CORE = Path(__file__).resolve().parents[2]
-SOURCES = ("cod", "mp", "oqmd", "aflow")
+SOURCES = ("mp", "mc3d", "cod", "oqmd", "aflow", "jarvis")
+SOURCE_BUDGETS = {"cod": 60, "mp": 90, "oqmd": 60, "aflow": 90, "mc3d": 60, "jarvis": 60}
+DATA_BUDGET = 180
+EXACT_QUERY_BUDGET = 90
+QUERY_CLEANUP_RESERVE = 5
+QUERY_TIMEOUT = 30
+PHASE_QUERY_TIMEOUT = QUERY_TIMEOUT
+TRANSPORT_TIMEOUT_SECONDS = 7200
+TRANSPORT_LAUNCH_GRACE_SECONDS = 180
+LITERATURE_SOURCES = ("crossref", "datacite")
+LITERATURE_SEARCH_BUDGET = 90
+FORMULA_SEARCH_BUDGET = 180
+LITERATURE_QUERY_TIMEOUT = 15
+LITERATURE_FULLTEXT_LIMIT = 5
+SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+FORMULA_TOKEN = re.compile(r"\b(?:[A-Z][a-z]?(?:\d+(?:\.\d+)?)?){2,}\b")
+VARIANT_TITLE = re.compile(r"\b(?:dop(?:ed|ing|ant)|alloy(?:ed|ing)|substitut\w*|high[- ]entropy|solid solutions?|author correction)\b", re.I)
+ENDMEMBER_TITLE = re.compile(r"\((?:[A-Z][a-z]?\d*){2,}\)\s*(?:1\s*[-−–]\s*)?[xyzδ]\b")
+LITERATURE_TERMS = {
+    "Ag8SnSe6": (("chemical_name", "silver tin selenide thermal transport", "composition"),
+                 ("structure_family", "Ag Sn Se argyrodite thermal conductivity", "https://doi.org/10.1038/s41563-023-01560-x")),
+    "AgSbTe2": (("chemical_name", "silver antimony telluride thermal transport", "composition"),
+                ("formula_variant", "AgSbTe2 crystal structure", "composition")),
+    "AgBiSe2": (("chemical_name", "silver bismuth selenide thermal transport", "composition"),
+                ("formula_variant", "AgBiSe2 polymorph", "composition")),
+    "Ag2S": (("mineral", "acanthite thermal conductivity", "https://www.handbookofmineralogy.org/pdfs/acanthite.pdf"),),
+}
+TRANSIENT_FAILURES = {"timeout", "network", "rate_limit", "server_error"}
 OPERATIONS = {
     "literature": {"literature-search": {"search-papers"}, "paper-analysis": {"download-paper", "extract-text"}},
     "data": {"materials-search": {"search-materials", "discover-materials"}},
@@ -32,6 +66,83 @@ BUSY_EXIT = 75
 
 class OperationBusy(OSError):
     pass
+
+
+def run_bounded(command, cwd, env, timeout):
+    """Stop the whole skill operation, including its adapter and curl fallback."""
+    if timeout <= 0:
+        raise subprocess.TimeoutExpired(command, timeout)
+    deadline = monotonic() + timeout
+    env["SCIMESH_QUERY_DEADLINE"] = str(deadline)
+    windows = os.name == "nt"
+    with subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                          start_new_session=not windows,
+                          creationflags=subprocess.CREATE_NO_WINDOW if windows else 0) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=max(0, deadline - monotonic()))
+        except subprocess.TimeoutExpired:
+            if windows:
+                try:
+                    subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   env={key: value for key, value in env.items() if key != "MP_API_KEY"},
+                                   creationflags=subprocess.CREATE_NO_WINDOW, timeout=3, check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                process.kill()
+            else:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            raise
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def source_failure(message):
+    """Use stable reason codes in workflow outputs and keep provider text in receipts."""
+    text = message.lower()
+    http = re.search(r"\b(?:http(?: error)?|returned error)[ :]+(\d{3})\b", text)
+    status = int(http[1]) if http else None
+    if status in {401, 403}:
+        return "access_denied", status
+    if status == 429:
+        return "rate_limit", status
+    if status is not None and 500 <= status <= 599:
+        return "server_error", status
+    if "timed out" in text or "timeout" in text or "deadline exceeded" in text:
+        return "timeout", status
+    if "request to " in text or "network" in text or "connection" in text:
+        return "network", status
+    return "query_failed", status
+
+
+def formula_key(formula):
+    formula = formula.translate(SUBSCRIPTS)
+    if not FORMULA_TOKEN.fullmatch(formula):
+        return formula
+    amounts = {}
+    for element, amount in re.findall(r"([A-Z][a-z]?)(\d+(?:\.\d+)?)?", formula):
+        amounts[element] = amounts.get(element, 0) + Fraction(amount or 1)
+    first = next(iter(sorted(amounts.items())))[1]
+    return tuple((element, amount / first) for element, amount in sorted(amounts.items())) if first else formula
+
+
+def paper_mentions(paper, target_keys):
+    text = unescape(" ".join(paper.get(field) or "" for field in ("title", "abstract"))).translate(SUBSCRIPTS)
+    text = re.sub(r"</?sub\b[^>]*>", "", text, flags=re.I)
+    text = re.sub(r"<[^>]*>", " ", text)
+    matches = {formula_key(token) for token in FORMULA_TOKEN.findall(text)}.intersection(target_keys)
+    for formula, terms in LITERATURE_TERMS.items():
+        key = formula_key(formula)
+        if key in target_keys and any(kind == "mineral" and re.search(r"\b" + re.escape(query.removesuffix(" thermal conductivity"))
+                                                                       + r"\b", text, re.I) for kind, query, _ in terms):
+            matches.add(key)
+    title = re.sub(r"<[^>]*>", "", unescape(paper.get("title") or "")).translate(SUBSCRIPTS)
+    if VARIANT_TITLE.search(title) or ENDMEMBER_TITLE.search(title):
+        return set(), matches
+    return matches, set()
 
 
 def canonical_hash(value):
@@ -135,7 +246,9 @@ class Stage:
                 return read_json(path)
         raise ValueError(f"No validated {node} expert review")
 
-    def call(self, skill, operation, args, *, name="", inputs=(), expected=None):
+    def call(self, skill, operation, args, *, name="", inputs=(), expected=None, timeout=None, receipts=None):
+        deadline = monotonic() + timeout if timeout is not None else None
+        receipts = self.receipts if receipts is None else receipts
         if (self.root / "cancelled").is_file():
             raise RuntimeError("Thermal research was cancelled")
         if operation not in OPERATIONS[self.stage].get(skill, ()):
@@ -163,13 +276,21 @@ class Stage:
                     if record["fingerprint"] == fingerprint and record["usable"] and all(
                         file_identity(ref["path"]) == ref for ref in record["artifacts"]
                     ):
-                        self.receipts.append(file_identity(receipt_path))
-                        return read_json(directory / "result.json") if record["usable"] else None
+                        receipts.append(file_identity(receipt_path))
+                        saved = read_json(directory / "result.json")
+                        if operation != "download-paper" or saved.get("file"):
+                            return saved
+                        receipts.pop()
                 except (OSError, ValueError, TypeError, KeyError):
                     pass
             env = dict(os.environ, SCIMESH_OUTPUT_DIR=str(directory), SCIMESH_WORKFLOW_ID=self.root.name,
                        SCIMESH_TASK_ID=f"{self.stage}-{name or operation}", SCIMESH_RUN_ID=fingerprint[:24],
                        PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+            env.pop("MP_API", None)
+            env.pop("SCIMESH_MP_UNAVAILABLE", None)
+            if not (self.stage == "data" and skill == "materials-search" and
+                    "--sources" in args and args[args.index("--sources") + 1] == "mp"):
+                env.pop("MP_API_KEY", None)
             runner = skill_root / "scripts/runtime.py"
             result_path, execution_path = directory / "result.json", directory / "execution.json"
             # An earlier process may have terminated without a validated receipt.
@@ -179,11 +300,15 @@ class Stage:
             dispatch = directory / "dispatch.json"
             write_json(dispatch, {"status": "running", "skill": skill, "operation": operation,
                                   "run_id": env["SCIMESH_RUN_ID"], "inputs": identities})
+            execution_status = "failed"
             try:
-                completed = subprocess.run([sys.executable, "-B", str(runner), "run", operation, *args],
-                                           cwd=PROJECT_ROOT, env=env, capture_output=True,
-                                           text=True, encoding="utf-8", errors="replace", timeout=1900)
+                command = [sys.executable, "-B", str(runner), "run", operation, *args]
+                completed = (run_bounded(command, PROJECT_ROOT, env, deadline - monotonic()) if deadline is not None else
+                             subprocess.run(command, cwd=PROJECT_ROOT, env=env, capture_output=True,
+                                            text=True, encoding="utf-8", errors="replace", timeout=1900))
                 execution = read_json(execution_path) if execution_path.is_file() else {}
+                if execution.get("run_id") == env["SCIMESH_RUN_ID"]:
+                    execution_status = execution.get("status", "failed")
                 result = read_json(result_path) if result_path.is_file() else {}
                 context = result.get("execution_context", {})
                 terminal = {"succeeded"} if completed.returncode == 0 else {"failed"}
@@ -196,7 +321,18 @@ class Stage:
                           result.get("status") in {"completed", "partial", "no_results", "no_usable_results"})
                 if expected and not (directory / expected).is_file():
                     usable = False
-                failure = "" if usable else redact((execution.get("reason") or result.get("error") or completed.stderr)[-1800:])
+                provider_failure = ""
+                if not usable and skill in {"materials-search", "literature-search", "paper-analysis"}:
+                    provider_failure = next((item.get("message") or item.get("reason")
+                                             for item in result.get("failures", [])
+                                             if item.get("message") or item.get("reason")), "")
+                failure = "" if usable else redact((execution.get("reason") or result.get("error") or
+                                                     provider_failure or completed.stderr)[-1800:])
+            except subprocess.TimeoutExpired:
+                execution_status = "timed_out"
+                failure = ("Phono3py transport timed out before its terminal receipt was recorded"
+                           if operation == "calculate-transport" else "Query timed out")
+                result, usable = {}, False
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 result, usable, failure = {}, False, redact(str(exc))
             if identities != [file_identity(path) for path in inputs]:
@@ -209,88 +345,363 @@ class Stage:
                          if path.is_file() and path != receipt_path and path.suffix != ".lock"]
             receipt = {"skill": skill, "operation": operation, "stage": self.stage, "candidate_or_query": name,
                        "fingerprint": fingerprint, "skill_sha256": version, "inputs": identities,
-                       "artifacts": artifacts, "usable": usable, "failure": failure}
-            self.receipts.append(file_identity(write_json(receipt_path, receipt)))
+                       "artifacts": artifacts, "usable": usable, "failure": failure,
+                       "execution_status": execution_status}
+            receipts.append(file_identity(write_json(receipt_path, receipt)))
             return result if usable else None
 
     def literature(self):
-        return self.search_literature([self.brief["query"]])
+        return self.search_literature(self.brief.get("reference_formulas", []), LITERATURE_SEARCH_BUDGET,
+                                      topic=self.brief["query"])
 
     def literature_formulas(self):
         formulas = self.dependency("data")["formulas"]
-        return self.search_literature([f"{formula} crystal structure polymorph" for formula in formulas])
+        return self.search_literature(formulas, FORMULA_SEARCH_BUDGET)
 
-    def search_literature(self, queries):
-        catalogues, complete = [], True
-        for index, query in enumerate(dict.fromkeys(queries)):
-            found = self.call("literature-search", "search-papers",
-                              ["--query", query, "--sources", "arxiv", "semantic_scholar", "--limit", "20"],
-                              name=f"search-{index}", expected="papers.json")
+    def search_literature(self, formulas, budget, *, topic=None):
+        configured_formulas = {formula_key(formula): formula for formula in LITERATURE_TERMS}
+        targets = {}
+        for formula in formulas:
+            key = formula_key(formula)
+            targets.setdefault(key, configured_formulas.get(key, formula.translate(SUBSCRIPTS)))
+        expansions = {key: LITERATURE_TERMS[formula] for key, formula in configured_formulas.items()}
+        exact_queries = {key: formula + " thermal conductivity" for key, formula in targets.items()}
+        deadline = monotonic() + budget
+        search_deadline = deadline - min(45, budget / 3)
+        catalogues, source_results, papers_by_id = [], [], {}
+        direct = {key: set() for key in targets}
+        leads = {key: set() for key in targets}
+
+        def search(query, source, kind, key=None, term_source=None, offset=0, reserve=1):
+            status = {"query": query, "source": source, "records": 0, "offset": offset, "term_type": kind}
+            if key is not None:
+                status["formula"] = targets[key]
+            if term_source:
+                status["term_source"] = term_source
+            index = len(source_results)
+            source_results.append(status)
+            remaining = search_deadline - monotonic()
+            if remaining <= 0:
+                status.update(status="skipped", reason="budget_exhausted")
+                return status
+            args = ["--query", query, "--sources", source, "--limit", "10"]
+            if offset:
+                args.extend(("--offset", str(offset)))
+            found = self.call("literature-search", "search-papers", args,
+                              name=f"search-{index}-{source}", expected="papers.json",
+                              timeout=min(LITERATURE_QUERY_TIMEOUT, remaining / reserve))
             if found is None:
-                complete = False
+                message = read_json(self.receipts[-1]["path"])["failure"]
+                reason, http_status = source_failure(message)
+                status.update(status="failed", reason=reason, message=message)
+                if http_status is not None:
+                    status["http_status"] = http_status
+                return status
+            catalogue = found["data"]
+            papers = read_json(catalogue)["papers"]
+            coverage = found["coverage"][source]["status"]
+            status.update(status="no_results" if not papers and coverage == "complete" else coverage, records=len(papers))
+            entry = {"query": query, "catalogue": file_identity(catalogue), "papers": []}
+            catalogues.append(entry)
+            for paper in papers:
+                ident = paper["paper_id"]
+                if ident not in papers_by_id:
+                    papers_by_id[ident] = {**paper, "sources": [], "queries": []}
+                    entry["papers"].append(papers_by_id[ident])
+                merged = papers_by_id[ident]
+                for field in ("pdf_url", "abstract", "open_access_hint"):
+                    if not merged.get(field) and paper.get(field):
+                        merged[field] = paper[field]
+                if source not in merged["sources"]:
+                    merged["sources"].append(source)
+                if query not in merged["queries"]:
+                    merged["queries"].append(query)
+                matches, variants = paper_mentions(paper, targets)
+                for matched in matches:
+                    direct[matched].add(ident)
+                for variant in variants:
+                    leads[variant].add(ident)
+                if key is not None and kind in {"chemical_name", "mineral", "structure_family"} and key not in matches:
+                    terms = re.sub(r" (?:thermal transport|thermal conductivity)$", "", query).casefold().split()
+                    text = " ".join(paper.get(field) or "" for field in ("title", "abstract")).casefold()
+                    if all(re.search(r"\b" + re.escape(term) + r"\b", text) for term in terms):
+                        leads[key].add(ident)
+            return status
+
+        pages = {}
+        pending = len(LITERATURE_SOURCES) * (len(exact_queries) + bool(topic))
+        for source in LITERATURE_SOURCES:
+            for key, query in exact_queries.items():
+                status = search(query, source, "formula", key, reserve=pending)
+                pending -= 1
+                if source == "crossref":
+                    pages[key] = status
+            if topic:
+                search(topic, source, "topic", reserve=pending)
+                pending -= 1
+
+        for index in range(3):
+            for key in targets:
+                terms = expansions.get(key, ())
+                if not direct[key] and index < len(terms):
+                    kind, query, term_source = terms[index]
+                    search(query, "crossref", kind, key, term_source)
+        for key, query in exact_queries.items():
+            if not direct[key] and pages[key]["status"] == "truncated":
+                search(query, "crossref", "formula", key, offset=10)
+
+        # Try a direct match for each composition before spending more slots on the same one.
+        eligible = [ident for ident, paper in papers_by_id.items() if paper.get("pdf_url") or paper.get("doi")]
+        eligible.sort(key=lambda ident: (not bool(papers_by_id[ident].get("pdf_url")),
+                                         not (papers_by_id[ident].get("doi") or "").startswith("10.48550/arxiv."),
+                                         not bool(papers_by_id[ident].get("open_access_hint"))))
+        selected = {}
+        for key in targets:
+            if any(ident in direct[key] for ident in selected):
                 continue
-            catalogue = found.get("data") or found.get("papers_file")
-            if not catalogue:
-                # The catalogue filename is fixed by the registered operation.
-                receipt = read_json(self.receipts[-1]["path"])
-                catalogue = next(ref["path"] for ref in receipt["artifacts"] if ref["path"].endswith("/papers.json"))
-            papers = read_json(catalogue).get("papers", [])
-            if found.get("status") == "partial" or any(item.get("status") != "complete"
-                                                        for item in found.get("coverage", {}).values()):
-                complete = False
-            for paper_index, paper in enumerate(papers):
-                if not paper.get("pdf_url"):
-                    continue
-                name = f"paper-{index}-{paper_index}"
-                downloaded = self.call("paper-analysis", "download-paper", ["--url", paper["pdf_url"], "--public-only"],
-                                       name=f"download-{name}", expected="paper.pdf")
-                if downloaded:
-                    text = self.call("paper-analysis", "extract-text", ["--input", relative(downloaded["file"])],
-                                     name=f"extract-{name}", inputs=[downloaded["file"]], expected="papers.json")
-                    if text:
-                        paper["fulltext"] = file_identity(Path(text["data"]).parent / "paper.txt")
-            catalogues.append({"query": query, "catalogue": file_identity(catalogue), "papers": papers})
-        return {"catalogues": catalogues, "search_complete": complete,
+            first = next((ident for ident in eligible if ident in direct[key]), None)
+            if first:
+                selected[first] = None
+        first_pass = list(selected)[:LITERATURE_FULLTEXT_LIMIT]
+        for index, ident in enumerate(first_pass):
+            now = monotonic()
+            if now >= deadline:
+                break
+            share = (deadline - now) / (len(first_pass) - index)
+            self.download_fulltext(papers_by_id[ident], f"paper-{index}", now + share)
+
+        for matches in direct.values():
+            if any(papers_by_id[ident].get("fulltext") for ident in matches):
+                continue
+            next_match = next((ident for ident in eligible if ident in matches and ident not in selected), None)
+            if next_match:
+                selected[next_match] = None
+        selected.update(dict.fromkeys(ident for ident in eligible if any(ident in matches for matches in direct.values())))
+        selected.update(dict.fromkeys(ident for ident in eligible if any(ident in matches for matches in leads.values())))
+        selected.update(dict.fromkeys(eligible))
+        selected = [ident for ident in selected if ident not in first_pass]
+        for index, ident in enumerate(selected[:LITERATURE_FULLTEXT_LIMIT - len(first_pass)], start=len(first_pass)):
+            if monotonic() >= deadline:
+                break
+            self.download_fulltext(papers_by_id[ident], f"paper-{index}", deadline)
+        formula_evidence = {formula: {"direct_papers": sorted(direct[key]), "related_papers": sorted(leads[key] - direct[key]),
+                                     "fulltext_papers": sorted(ident for ident in direct[key] if papers_by_id[ident].get("fulltext"))}
+                            for key, formula in targets.items()}
+        return {"catalogues": catalogues, "source_results": source_results,
+                "formula_evidence": formula_evidence,
+                "search_complete": all(row["status"] in {"complete", "no_results"} for row in source_results),
                 "date": datetime.now(timezone.utc).date().isoformat()}
+
+    def download_fulltext(self, paper, name, deadline):
+        attempts = paper["fulltext_attempts"] = []
+        for option, label in (("pdf_url", "url"), ("doi", "doi")):
+            if not paper.get(option):
+                continue
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
+            downloaded = self.call("paper-analysis", "download-paper", [f"--{label}", paper[option], "--public-only"],
+                                   name=f"download-{name}-{label}", timeout=min(15 if label == "url" else 30, remaining))
+            attempt = {"method": label}
+            attempts.append(attempt)
+            if not downloaded:
+                attempt.update(status="download_failed", reason=read_json(self.receipts[-1]["path"])["failure"])
+                continue
+            if downloaded.get("failures"):
+                attempt["sources"] = downloaded["failures"]
+            if not downloaded.get("file"):
+                attempt["status"] = "open_copy_unavailable"
+                continue
+            document = downloaded["file"]
+            args = ["--input", relative(document), f"--expected-title={paper.get('title') or ''}"]
+            if paper.get("doi"):
+                args.append(f"--expected-doi={paper['doi']}")
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                attempt["status"] = "budget_exhausted"
+                break
+            extracted = self.call("paper-analysis", "extract-text", args, name=f"extract-{name}-{label}",
+                                  inputs=[document], expected="papers.json", timeout=min(15, remaining))
+            if extracted:
+                path = workspace_path(Path(extracted["data"]).with_name("paper.txt"))
+                if path.is_file():
+                    paper["fulltext"] = file_identity(path)
+                    attempt.update(status="verified", source=downloaded.get("source", "public_pdf"))
+                    return
+            attempt["status"] = "extraction_or_identity_failed"
 
     def data(self):
         from pymatgen.core import Composition
+        started = monotonic()
+        exact_deadline = started + EXACT_QUERY_BUDGET - QUERY_CLEANUP_RESERVE
+        phase_deadline = started + DATA_BUDGET - QUERY_CLEANUP_RESERVE
+        budgets = dict(SOURCE_BUDGETS)
+        consecutive_failures = dict.fromkeys(SOURCES, 0)
+        stopped = {}
+        source_summary = {source: {"attempted": 0, "failed": 0, "skipped": 0, "zero_hits": 0, "incomplete": 0,
+                                   "records": 0, "structures": 0, "skipped_reasons": {}} for source in SOURCES}
+        mp_unavailable = None if os.getenv("MP_API_KEY") else os.getenv("SCIMESH_MP_UNAVAILABLE") or "credential_missing"
+        if mp_unavailable:
+            stopped["mp"] = {"reason": mp_unavailable}
+            source_summary["mp"]["reason"] = mp_unavailable
+
+        def query(source, operation, args, name, receipts):
+            stats = source_summary[source]
+            timeout = min(QUERY_TIMEOUT, budgets[source], exact_deadline - monotonic())
+            if source not in stopped and timeout <= 5:
+                stopped[source] = {"reason": "budget_exhausted"}
+            if source in stopped:
+                detail = stopped[source]
+                reason = detail["reason"]
+                skip_reason = "source_unavailable" if reason in TRANSIENT_FAILURES else reason
+                reasons = stats["skipped_reasons"]
+                reasons[skip_reason] = reasons.get(skip_reason, 0) + 1
+                stats["skipped"] += 1
+                if "reason" not in stats:
+                    stats.update(detail)
+                return None, {**detail, "status": "skipped", "skip_reason": skip_reason}
+
+            stats["attempted"] += 1
+            start = monotonic()
+            result = self.call("materials-search", operation, [*args, "--sources", source],
+                               name=name, expected="materials.json", receipts=receipts, timeout=timeout)
+            budgets[source] -= monotonic() - start
+            if result is None:
+                reason, http_status = source_failure(read_json(receipts[-1]["path"])["failure"])
+            else:
+                # A structure download can fail even when the query has usable records.
+                download_failures = (source_failure(item.get("message") or item.get("reason") or "")
+                                     for item in result.get("warnings", []))
+                reason, http_status = next((failure for failure in download_failures
+                                            if failure[0] in TRANSIENT_FAILURES
+                                            or (source == "mp" and failure[0] == "access_denied")), (None, None))
+            if reason is None:
+                consecutive_failures[source] = 0
+                return result, None
+
+            stats["failed"] += 1
+            detail = {"reason": reason}
+            if http_status is not None:
+                detail["http_status"] = http_status
+            else:
+                stats.pop("http_status", None)
+            stats.update(detail)
+            consecutive_failures[source] = consecutive_failures[source] + 1 if reason in TRANSIENT_FAILURES else 0
+            if (source == "mp" and reason == "access_denied") or consecutive_failures[source] >= 2:
+                stopped[source] = detail
+            return result, detail if result is not None else {**detail, "status": "failed"}
+
         formulas = list(self.brief["formulas"])
         if not formulas:
-            result = self.call("materials-search", "discover-materials",
-                               ["--elements", *self.brief["required_elements"], "--sources", "mp", "--limit", "10"],
-                               expected="materials.json")
+            result, _ = query("mp", "discover-materials",
+                              ["--elements", *self.brief["required_elements"], "--limit", "10"],
+                              "discover-materials", self.receipts)
             formulas = [row["formula"] for row in (result or {}).get("candidates", []) if row.get("formula")]
         formulas = list(dict.fromkeys(Composition(value, strict=True).reduced_formula for value in formulas))
         required, excluded = set(self.brief["required_elements"]), set(self.brief.get("excluded_elements", []))
         formulas = [value for value in formulas if required <= {element.symbol for element in Composition(value).elements}
                     and not excluded.intersection(element.symbol for element in Composition(value).elements)]
         formulas = formulas[:self.brief["generated_limit"]]
-        endpoints = [element.symbol for value in formulas for element in Composition(value).elements]
-        systems = sorted({tuple(sorted(element.symbol for element in Composition(value).elements)) for value in formulas})
-        phase_coverage, competitors = {}, []
-        for index, system in enumerate(systems):
-            outcome = self.call("materials-search", "search-materials",
-                                ["--chemical-system", *system, "--sources", "mp", "--limit", "100"],
-                                name=f"competing-phases-{index}", expected="materials.json")
-            phase_coverage["-".join(system)] = (outcome or {}).get("coverage", "missing")
-            competitors.extend((outcome or {}).get("formulas", []))
         all_formulas = list(dict.fromkeys(Composition(value, strict=True).reduced_formula for value in
-                            [*formulas, *endpoints, *self.brief.get("reference_formulas", []), *competitors]))
+                            [*formulas, *self.brief.get("reference_formulas", [])]))
+        def search(source, index):
+            receipts = []
+            result, gap = query(source, "search-materials", ["--formula", all_formulas[index], "--limit", "100"],
+                                f"query-{index}-{source}", receipts)
+            return result, gap, receipts
+
+        # Keep one lookup per source in flight and schedule the earliest pending formula first.
+        pending = {source: deque(range(len(all_formulas))) if source != "jarvis" else deque() for source in SOURCES}
+        running, outcomes = {}, {}
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            while running or any(pending.values()):
+                active = {source for source, _ in running.values()}
+                ready = sorted((source for source in SOURCES if pending[source] and source not in active),
+                               key=lambda source: pending[source][0])
+                for source in ready[:4 - len(running)]:
+                    index = pending[source].popleft()
+                    running[pool.submit(search, source, index)] = source, index
+                completed, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    source, index = running.pop(future)
+                    result, gap, receipts = future.result()
+                    report = read_json(result["data"]) if result else {}
+                    outcomes[index, source] = result, gap, receipts, report
+                    if source == "mc3d" and not any(row.get("cif") for row in report.get("records", [])):
+                        pending["jarvis"].append(index)
+
         references, coverage = [], {}
         for index, formula in enumerate(all_formulas):
             for source in SOURCES:
-                result = self.call("materials-search", "search-materials",
-                                   ["--formula", formula, "--sources", source, "--limit", "100"],
-                                   name=f"query-{index}-{source}", expected="materials.json")
-                report = read_json(result["data"]) if result else {}
-                coverage.setdefault(formula, {})[source] = report.get("coverage", {}).get(source, {"status": "failed"})
-                for row in report.get("records", []):
+                if (index, source) not in outcomes:
+                    continue
+                result, gap, receipts, report = outcomes[index, source]
+                self.receipts.extend(receipts)
+                source_coverage = report.get("coverage", {}).get(source, {"status": "failed"})
+                if gap:
+                    source_coverage = {**source_coverage, **gap}
+                coverage.setdefault(formula, {})[source] = source_coverage
+                stats = source_summary[source]
+                if result and source_coverage["status"] != "complete":
+                    stats["incomplete"] += 1
+                records = report.get("records", [])
+                if source_coverage["status"] == "complete" and not records:
+                    stats["zero_hits"] += 1
+                stats["records"] += len(records)
+                for row in records:
+                    link = {"url": row["url"]} if row.get("url") else {}
                     document = Path(result["data"]).parent / row["cif"] if row.get("cif") else None
                     if document is not None:
+                        stats["structures"] += 1
+                        if link:
+                            stats.setdefault("url", link["url"])
                         references.append({"formula": formula, "source": source, "id": row["source_id"],
-                                           "structure": file_identity(document)})
-        return {"formulas": formulas, "coverage": coverage, "phase_coverage": phase_coverage, "references": references}
+                                           "structure": file_identity(document), **link})
+        systems = sorted({chemical_system(formula) for formula in formulas})
+        mp_stop = stopped.get("mp", {}).get("reason")
+        if mp_stop == "access_denied":
+            mp_unavailable = mp_stop
+        phase_references = {"-".join(system): self.search_reference_phases(system, mp_unavailable, phase_deadline)
+                            for system in systems}
+        phase_coverage = {system: ("missing_structures" if query["coverage"] == "complete" and query.get("missing_structure_count")
+                                   else query["coverage"]) for system, query in phase_references.items()}
+        return {"formulas": formulas, "coverage": coverage, "phase_coverage": phase_coverage,
+                "references": references, "phase_references": phase_references, "source_summary": source_summary,
+                "needs_candidate_formulas": not formulas and not self.brief["formulas"]}
+
+    def search_reference_phases(self, system, mp_unavailable, deadline):
+        empty = {"coverage": "missing", "references": [], "formulas": []}
+        if mp_unavailable:
+            return {**empty, "reason": mp_unavailable}
+        timeout = min(PHASE_QUERY_TIMEOUT, deadline - monotonic())
+        if timeout <= 5:
+            return {**empty, "reason": "budget_exhausted"}
+        name = "competing-phases-" + "-".join(system)
+        outcome = self.call("materials-search", "search-materials",
+                            ["--chemical-system", *system, "--include-structures", "--limit", "500", "--sources", "mp"],
+                            name=name, expected="materials.json", timeout=timeout)
+        if not outcome:
+            reason, http_status = source_failure(read_json(self.receipts[-1]["path"])["failure"])
+            return {**empty, "reason": reason, **({"http_status": http_status} if http_status is not None else {})}
+        report = read_json(outcome["data"])
+        references, missing = [], []
+        for row in report["records"]:
+            if row.get("cif"):
+                structure = file_identity(Path(outcome["data"]).parent / row["cif"])
+                references.append({"formula": row["formula"], "source": "mp", "id": row["source_id"], "structure": structure})
+            else:
+                missing.append(row.get("formula"))
+        result = {"coverage": report["coverage"], "formulas": report["formulas"], "references": references,
+                  "missing_structures": sorted({value for value in missing if value}),
+                  "missing_structure_count": len(missing), "query": file_identity(outcome["data"])}
+        if failed := next((page for page in report["pages"] if page["status"] == "failed"), None):
+            reason, http_status = source_failure(failed["reason"])
+            result["reason"] = reason
+            if http_status is not None:
+                result["http_status"] = http_status
+        elif report["coverage"] != "complete":
+            result["reason"] = report["coverage"]
+        return result
 
     def novelty(self, row, stage, data, survey, peers):
         comparison = [item for item in data["references"] if item["formula"] == row["formula"]]
@@ -300,7 +711,11 @@ class Stage:
         comparison.extend({"source": "generated", "id": item["candidate_id"], "structure":
                            item["relaxed_structure"] if stage == "relaxed" else item["structure"]} for item in peers)
         structure = row["structure"] if stage == "original" else row["relaxed_structure"]
-        coverage = dict(data["coverage"].get(row["formula"], {}), literature=survey["coverage"])
+        literature = survey["coverage"]
+        if "fulltext_formulas" in survey and not any(formula_key(row["formula"]) == formula_key(formula)
+                                                      for formula in survey["fulltext_formulas"]):
+            literature = {**literature, "status": "incomplete"}
+        coverage = dict(data["coverage"].get(row["formula"], {}), literature=literature)
         manifest = self.record(f"{row['candidate_id']}-{stage}-novelty.json", {
             "stage": stage, "candidate_id": row["candidate_id"], "structure": structure, "coverage": coverage,
             "comparisons": comparison})
@@ -319,7 +734,6 @@ class Stage:
         topic, formulas = self.dependency("literature"), self.dependency("literature-formulas")
         paper_catalogues = [*topic["catalogues"], *formulas["catalogues"]]
         review = self.expert_review("literature-review", "literature-review.json")
-        data_review = self.expert_review("data-review", "data-review.json")
         paper_ids = {paper["paper_id"] for catalogue in paper_catalogues for paper in catalogue["papers"]}
         conclusions = {row["paper_id"]: row for row in review.get("papers", [])}
         refs = []
@@ -332,10 +746,14 @@ class Stage:
         survey = {"coverage": {"status": "complete" if covered else "incomplete", "date": formulas["date"],
                               "queries": [row["query"] for row in paper_catalogues], "paper_count": len(paper_ids)},
                   "references": refs}
+        if "formula_evidence" in formulas:
+            survey["fulltext_formulas"] = [formula for formula, evidence in formulas["formula_evidence"].items()
+                                           if evidence["fulltext_papers"]]
         rows, accepted, generation_gaps = [], [], []
         formulas = data["formulas"]
         if not self.brief["formulas"]:
             from pymatgen.core import Composition
+            data_review = self.expert_review("data-review", "data-review.json")
             selected = {Composition(value, strict=True).reduced_formula for value in data_review["formulas"]}
             formulas = [formula for formula in formulas if formula in selected]
         if not formulas:
@@ -376,26 +794,16 @@ class Stage:
                 "relaxation": file_identity(Path(result["structure"]).parent / "relaxation.json")}
 
     def relax(self):
-        from pymatgen.analysis.structure_matcher import ElementComparator, StructureMatcher
-        from pymatgen.core import Composition, Structure
         data, generation = self.dependency("data"), self.dependency("generate")
-        references, seen, structures = [], set(), []
-        matcher = StructureMatcher(comparator=ElementComparator(), attempt_supercell=True)
-        ordered_pool = sorted(data["references"], key=lambda item: (len(Composition(item["formula"]).elements),
-                                                                    item["formula"], item["source"], item["id"]))
-        for item in ordered_pool:
-            ref = item["structure"]
-            if ref["sha256"] in seen:
-                continue
-            seen.add(ref["sha256"])
-            structure = Structure.from_file(workspace_path(ref["path"]))
-            if any(matcher.fit(previous, structure, symmetric=True) for previous in structures):
-                continue
-            structures.append(structure)
-            references.append(dict(item, candidate_id="db-" + ref["sha256"][:16], origin_type="database"))
-        kept = references[:self.brief["known_limit"]]
+        rows = generation["candidates"]
+        systems = {"-".join(chemical_system(row["formula"])) for row in rows if not row.get("failure")}
+        pool = {system: query for system, query in data.get("phase_references", {}).items() if system in systems}
+        known_limit = self.brief["known_limit"]
+        phase_limit = self.brief.get("phase_reference_limit", known_limit)
+        selected, planned = select_references(pool, max(known_limit, phase_limit))
+        phase_references = selected[:phase_limit]
         pressure = self.brief.get("pressure_GPa", 0)
-        for row in kept:
+        for row in selected:
             result = self.relaxation(row)
             if result:
                 row.update(result, zero_pressure_relaxation=result["relaxation"])
@@ -407,8 +815,9 @@ class Stage:
                         row["pressure_failure"] = "Reference relaxation at the requested pressure unavailable"
             else:
                 row["failure"] = "Reference relaxation unavailable"
-        data["relaxed_references"] = [dict(row, structure=row["relaxed_structure"]) for row in kept if row.get("relaxed_structure")]
-        rows, accepted = generation["candidates"], []
+        data["relaxed_references"] = [dict(row, structure=row["relaxed_structure"]) for row in selected
+                                      if row.get("relaxed_structure")]
+        accepted = []
         for row in rows:
             if row.get("failure"):
                 continue
@@ -425,16 +834,22 @@ class Stage:
                 row.update(result)
             if self.novelty(row, "relaxed", data, generation["survey"], accepted):
                 accepted.append(row)
-        return {"candidates": rows, "references": kept, "generation_gaps": generation.get("generation_gaps", []),
-                "omitted_reference_formulas": sorted({item["formula"] for item in references[len(kept):]})}
+        return {"candidates": rows, "references": selected[:known_limit], "phase_references": phase_references,
+                "generation_gaps": generation.get("generation_gaps", []), "reference_groups": planned}
 
     def stability(self):
-        from pymatgen.core import Composition
         relaxation = self.dependency("relax")
         data = self.dependency("data")
         rows, references = relaxation["candidates"], relaxation["references"]
+        selected = {ref["candidate_id"]: ref for ref in relaxation.get("phase_references", references)}
+        operations = ["calculate-hull", "calculate-free-energy-hull"] if self.brief.get("finite_temperature") else ["calculate-hull"]
         for row in rows:
             if row.get("failure"):
+                if row["failure"].startswith("MatterSim relaxation"):
+                    assessments = {"hull": {"status": "not_assessed", "gaps": [{"reason": "candidate_relaxation_unavailable"}]}}
+                    if self.brief.get("finite_temperature"):
+                        assessments["free_energy_hull"] = assessments["hull"]
+                    row["hull_assessments"] = assessments
                 continue
             path = row["relaxed_structure"]["path"]
             result = self.call("phonon-analysis", "calculate-phonon", ["--input", path],
@@ -445,42 +860,52 @@ class Stage:
                                    name=f"{row['candidate_id']}-phonon-refined", inputs=[path], expected="phonon.json")
             if result:
                 row["phonon"] = file_identity(Path(result["csv"]).parent / "phonon.json")
-            system = set(Composition(row["formula"]).elements)
-            system_id = "-".join(sorted(element.symbol for element in system))
-            compatible = [ref for ref in references if set(Composition(ref["formula"]).elements) <= system]
-            reference_coverage = not any(set(Composition(formula).elements) <= system
-                                         for formula in relaxation["omitted_reference_formulas"])
-            reference_coverage &= all(ref.get("relaxation") for ref in compatible)
-            reference_coverage &= data["phase_coverage"].get(system_id) == "complete"
-            reference_coverage &= all(any(coverage.get(source, {}).get("status") == "complete" for source in SOURCES)
-                                      for formula, coverage in data["coverage"].items()
-                                      if set(Composition(formula).elements) <= system)
-            for operation in (["calculate-hull", "calculate-free-energy-hull"] if self.brief.get("finite_temperature")
-                              else ["calculate-hull"]):
+            system = chemical_system(row["formula"])
+            system_id = "-".join(system)
+            query = data.get("phase_references", {}).get(system_id)
+            planned = relaxation.get("reference_groups", {}).get(system_id)
+            for operation in operations:
                 finite = operation == "calculate-free-energy-hull"
+                kind = "free_energy_hull" if finite else "hull"
                 relaxation_key = "relaxation" if finite else "zero_pressure_relaxation"
-                manifest = {"candidate": {"id": row["candidate_id"], "relaxation": row[relaxation_key]},
-                            "references": [{"id": ref["candidate_id"], "relaxation": ref[relaxation_key]}
-                                           for ref in compatible if ref.get(relaxation_key) and not (finite and ref.get("pressure_failure"))],
-                            "reference_coverage": "complete" if reference_coverage and not (
-                                finite and any(ref.get("pressure_failure") for ref in compatible)) else "incomplete",
+                phases, gaps = assess_references(system, query, planned, selected, finite_temperature=finite)
+                if not row.get(relaxation_key):
+                    gaps.append({"reason": "candidate_relaxation_unavailable"})
+                if gaps:
+                    row.setdefault("hull_assessments", {})[kind] = {"status": "not_assessed", "gaps": gaps}
+                    continue
+                manifest = {"candidate": {"id": row["candidate_id"], "formula": row["formula"],
+                                          "relaxation": row[relaxation_key]},
+                            "references": phases, "reference_coverage": "complete", "reference_query": query["query"],
                             "temperature_K": self.brief["temperature_K"], "pressure_GPa": self.brief.get("pressure_GPa", 0)}
                 file = self.record(f"{row['candidate_id']}-{operation}.json", manifest)
-                inputs = [file, manifest["candidate"]["relaxation"]["path"],
+                inputs = [file, manifest["reference_query"]["path"], manifest["candidate"]["relaxation"]["path"],
                           *[reference["relaxation"]["path"] for reference in manifest["references"]]]
                 outcome = self.call("phase-stability", operation, ["--manifest", file],
                                     name=f"{row['candidate_id']}-{operation}", inputs=inputs, expected="stability.json")
                 if outcome:
-                    row["free_energy_hull" if finite else "hull"] = outcome["stability"]
-        return {"candidates": rows, "references": references, "generation_gaps": relaxation.get("generation_gaps", [])}
+                    row[kind] = outcome["stability"]
+                else:
+                    row.setdefault("hull_assessments", {})[kind] = {"status": "not_assessed",
+                                                                    "gaps": [{"reason": "calculation_failed"}]}
+        return {"candidates": rows, "references": references, "phase_references": list(selected.values()),
+                "generation_gaps": relaxation.get("generation_gaps", [])}
 
     def conductivity(self):
-        from screening import eligible_structure, target_distance
+        from screening import research_evidence, evidence_failure, target_distance
         document = self.dependency("stability")
         rows = document["candidates"]
-        eligible = [row for row in rows if eligible_structure(row, self.brief)]
+        eligible = []
+        for row in rows:
+            try:
+                research_evidence(row, self.brief)
+            except (OSError, ValueError, TypeError, KeyError, StopIteration) as error:
+                row["transport_status"] = {"status": "not_eligible", "reason": evidence_failure(error)}
+            else:
+                eligible.append(row)
         if self.brief["temperature_K"] == 300:
-            for row in [*eligible, *[ref for ref in document["references"] if ref.get("relaxed_structure")]]:
+            comparisons = [ref for ref in document["references"] if ref.get("relaxed_structure")]
+            for row in [*eligible, *comparisons]:
                 path = row["relaxed_structure"]["path"]
                 result = self.call("thermal-conductivity", "predict-conductivity", ["--input", path, "--method", "both"],
                                    name=f"{row['candidate_id']}-predict", inputs=[path], expected="thermal_conductivity.json")
@@ -490,18 +915,33 @@ class Stage:
                                                    if value["method"] == "kappa_p"), None)
                 if row.get("screening_value") is None:
                     row["failure"] = "Required AI4Kappa screening unavailable"
+                    if row in eligible:
+                        row["transport_status"] = {"status": "not_eligible", "reason": row["failure"]}
             eligible = sorted((row for row in eligible if not row.get("failure")), key=lambda row: (
                 target_distance(self.brief["target"], row["screening_value"]), row["candidate_id"]))
         limit = self.brief["transport_limit"]
         for row in eligible[limit:]:
             row["transport_budget_exhausted"] = True
+            row["transport_status"] = {"status": "budget_exhausted", "reason": "Candidate was outside the approved transport budget"}
+        timeout = self.brief.get("transport_timeout_seconds", TRANSPORT_TIMEOUT_SECONDS)
         for row in eligible[:limit]:
             path = row["relaxed_structure"]["path"]
             result = self.call("thermal-conductivity", "calculate-transport",
-                               ["--input", path, "--temperature", str(self.brief["temperature_K"])],
-                               name=f"{row['candidate_id']}-transport", inputs=[path], expected="transport.json")
+                               ["--input", path, "--temperature", str(self.brief["temperature_K"]),
+                                "--timeout-seconds", str(timeout)],
+                               name=f"{row['candidate_id']}-transport", inputs=[path], expected="transport.json",
+                               timeout=timeout + TRANSPORT_LAUNCH_GRACE_SECONDS)
             if result:
                 row["transport"] = result["transport"]
+                if read_json(result["transport"]["path"]).get("converged") is True:
+                    row["transport_status"] = {"status": "converged"}
+                else:
+                    row["transport_status"] = {"status": "not_converged", "reason": "Phono3py mesh or supercell convergence did not pass"}
+            else:
+                receipt = read_json(self.receipts[-1]["path"])
+                status = receipt["execution_status"]
+                row["transport_status"] = {"status": status if status in {"blocked", "timed_out"} else "failed",
+                                           "reason": receipt["failure"] or "Phono3py transport did not produce a verified result"}
         return document
 
     def compare(self):
@@ -577,8 +1017,12 @@ def main():
         result["skill_receipts"] = stage.receipts
         stage.record("summary.json", result)
         # Only small values are needed by conditions and the workflow status view.
-        print(json.dumps({"stage": args.stage, "summary": file_identity(stage.output / "summary.json"),
-                          "has_candidates": bool(result.get("shortlist")), "skill_receipts": len(stage.receipts)}))
+        output = {"stage": args.stage, "summary": file_identity(stage.output / "summary.json"),
+                  "has_candidates": bool(result.get("shortlist")), "skill_receipts": len(stage.receipts)}
+        if args.stage == "data":
+            output.update(source_summary=result["source_summary"], phase_coverage=result["phase_coverage"],
+                          needs_candidate_formulas=result["needs_candidate_formulas"])
+        print(json.dumps(output))
 
 
 if __name__ == "__main__":

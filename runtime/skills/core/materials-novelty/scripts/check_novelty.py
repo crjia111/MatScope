@@ -21,7 +21,8 @@ def assess(manifest, parse, matcher):
         raise ValueError("Expected original or relaxed novelty stage")
     candidate = checked_structure(manifest["structure"], parse)
     coverage = {source: manifest["coverage"].get(source, {"status": "missing"}) for source in SOURCES}
-    gaps = [source for source, row in coverage.items() if row.get("status") != "complete"]
+    coverage.update({source: manifest["coverage"][source] for source in ("mc3d", "jarvis") if source in manifest["coverage"]})
+    gaps = [source for source in SOURCES if coverage[source].get("status") != "complete"]
     matches, unverified = [], []
     for item in manifest["comparisons"]:
         source, identifier = item["source"], item["id"]
@@ -29,7 +30,13 @@ def assess(manifest, parse, matcher):
             known = checked_structure(item["structure"], parse)
             if known.composition.reduced_composition == candidate.composition.reduced_composition:
                 if matcher.fit(candidate, known, symmetric=True):
-                    matches.append({"source": source, "id": identifier, "structure": item["structure"]})
+                    origin = {"source": source, "id": identifier, "structure": item["structure"]}
+                    if item.get("url"):
+                        origin["url"] = item["url"]
+                    if matches:
+                        matches[0]["origins"].append(origin)
+                    else:
+                        matches.append({**origin, "origins": [origin]})
                 elif not known.is_ordered:
                     unverified.append({"source": source, "id": identifier, "reason": "Disordered structure requires review"})
         except (ValueError, KeyError, TypeError, OSError) as exc:

@@ -1,8 +1,8 @@
 import hashlib
 from pathlib import Path
 
-from common import execute, output_parser, write_json, write_text
-from document_text import read_document
+from common import execute, output_parser, workspace_path, write_json, write_text
+from document_text import read_document, verify_pdf_identity
 from evidence import obtain, records
 
 
@@ -13,12 +13,19 @@ def run():
     source.add_argument("--papers", type=Path)
     parser.add_argument("--paper-id", nargs="+")
     parser.add_argument("--require-fulltext", action="store_true")
+    parser.add_argument("--expected-doi")
+    parser.add_argument("--expected-title")
     args = parser.parse_args()
+    if args.input is None and (args.expected_doi or args.expected_title):
+        parser.error("Identity verification requires a local --input")
     if args.input is not None:
-        ident = hashlib.sha256(args.input.read_bytes()).hexdigest()[:24]
-        text = read_document(args.input).strip()
+        path = workspace_path(args.input)
+        ident = hashlib.sha256(path.read_bytes()).hexdigest()[:24]
+        text = read_document(path, expected_doi=args.expected_doi).strip()
         if not text:
             raise ValueError("No extractable text")
+        if args.input.suffix.lower() == ".pdf" and (args.expected_doi or args.expected_title):
+            verify_pdf_identity(text, args.expected_doi, args.expected_title)
         path = write_text(args.out_dir / "paper.txt", text)
         rows = [{"paper_id": ident, "title": args.input.stem, "source": "upload",
                  "evidence": "fulltext", "content_file": path.name,

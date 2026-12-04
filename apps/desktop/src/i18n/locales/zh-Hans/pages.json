@@ -343,6 +343,42 @@
     "inheritedWorkspaceDefault": "专家未指定模型时使用工作区默认模型。每次运行均记录实际使用的模型。",
     "viewpointAssignment": "任务观点：{{viewpoint}}",
     "frozenModel": "已冻结的模型绑定",
+    "modelQuota": "模型额度耗尽或请求受限。请查看提供商用量并稍后重试。",
+    "thermalSources": {
+      "title": "材料数据库覆盖",
+      "counts": "已查 {{attempted}} 次 · 失败 {{failed}} 次 · 跳过 {{skipped}} 次",
+      "zeroHits": "查询成功但无匹配结果（{{count}} 次）",
+      "incomplete": "返回结果但覆盖不完整（{{count}} 次）",
+      "records": "{{records}} 条匹配记录 · {{structures}} 个可用结构",
+      "recordLink": "打开 {{name}} 记录",
+      "skips": {
+        "source_unavailable": "连续故障后跳过（{{count}} 次）",
+        "budget_exhausted": "时间预算用完后跳过（{{count}} 次）"
+      },
+      "phases": {
+        "title": "Materials Project 竞争相覆盖",
+        "complete": "完整",
+        "missing": "未取得结果",
+        "missing_structures": "部分结构不可用",
+        "request_failed": "请求失败，覆盖不完整",
+        "truncated": "达到结果数量上限"
+      },
+      "needFormulas": "未查到候选成分。请提供明确的化学式以开始筛选。",
+      "reasons": {
+        "connector_missing": "未配置 Materials Project 连接器",
+        "connector_disabled": "Materials Project 连接器已禁用",
+        "connector_not_allowed": "当前项目未允许使用此连接器",
+        "credential_missing": "缺少 Materials Project 凭据",
+        "credential_unavailable": "无法读取 Materials Project 凭据",
+        "access_denied": "访问被拒绝",
+        "budget_exhausted": "已达到该来源的时间上限",
+        "timeout": "查询超时",
+        "network": "连接失败",
+        "rate_limit": "达到请求限额",
+        "server_error": "数据库服务返回错误",
+        "query_failed": "查询失败"
+      }
+    },
     "boundModelHint": "这里显示主机冻结的配置绑定。实际模型使用情况请查看原生会话和溯源记录。",
     "retryPausedHint": "重试会将新尝试加入队列。请继续已暂停的运行，以派发排队任务。",
     "editorTitle": "工作流构建器",
@@ -437,6 +473,7 @@
     "editingBuiltin": "正在编辑内置工作流。运行使用当前编辑内容，主动保存后才更新内置库。",
     "editingProject": "正在编辑已保存的项目工作流。运行使用当前编辑内容，主动保存后才更新项目库。",
     "editAndRerun": "编辑后重新运行",
+    "restartThermalResearch": "从头重新运行",
     "executionSnapshotHint": "运行会保留本次执行的不可变快照和收据，不会自动保存到工作流库。",
     "library": {
       "builtin": "内置工作流",

@@ -1,13 +1,19 @@
 from urllib.parse import urlencode
 
-from http_client import request
+from http_client import query_request
 
 ROOT = "https://oqmd.org/oqmdapi/formationenergy"
 
 
 def query(formula, limit):
+    return query_with_coverage(formula, limit)[0]
+
+
+def query_with_coverage(formula, limit):
     url = ROOT + "?" + urlencode({"composition": formula.reduced_formula, "limit": limit})
-    return request(url)["data"]
+    response = query_request(url)
+    more = response.get("meta", {}).get("more_data_available") or (response.get("links") or {}).get("next")
+    return response["data"], not more, None
 
 
 def structure(record):

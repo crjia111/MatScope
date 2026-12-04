@@ -861,6 +861,10 @@ pub enum Observation {
     Running,
     AwaitingApproval(PendingApproval),
     Completed(Handoff),
+    ReviewCompleted {
+        handoff: Handoff,
+        receipt: ArtifactReceipt,
+    },
     CompletedWithOutputs {
         handoff: Handoff,
         outputs: Option<Value>,
@@ -879,6 +883,9 @@ pub trait WorkflowExecutor: Send + Sync {
     fn prepare(&self, request: &ExecutionRequest) -> Result<String, String>;
     fn dispatch(&self, request: &ExecutionRequest) -> Result<(), String>;
     fn inspect(&self, request: &ExecutionRequest) -> Result<Observation, String>;
+    fn recover_review(&self, _request: &ExecutionRequest) -> Option<(Handoff, ArtifactReceipt)> {
+        None
+    }
     fn cancel(&self, request: &ExecutionRequest) -> Result<(), String>;
 }
 

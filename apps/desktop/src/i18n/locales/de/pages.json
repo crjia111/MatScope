@@ -343,6 +343,42 @@
     "inheritedWorkspaceDefault": "Uses the workspace default when this expert has no model override. Each run records the model it used.",
     "viewpointAssignment": "Assignment viewpoint: {{viewpoint}}",
     "frozenModel": "Frozen model binding",
+    "modelQuota": "Quota or rate limit reached. Check provider usage and retry later.",
+    "thermalSources": {
+      "title": "Material database coverage",
+      "counts": "{{attempted}} checked · {{failed}} failed · {{skipped}} skipped",
+      "zeroHits": "Queries with no matches ({{count}})",
+      "incomplete": "Results with incomplete coverage ({{count}})",
+      "records": "{{records}} matching records · {{structures}} usable structures",
+      "recordLink": "Open {{name}} record",
+      "skips": {
+        "source_unavailable": "Skipped after repeated failures ({{count}})",
+        "budget_exhausted": "Skipped when time ran out ({{count}})"
+      },
+      "phases": {
+        "title": "Materials Project competing phase coverage",
+        "complete": "Complete",
+        "missing": "Unavailable",
+        "missing_structures": "Some structures unavailable",
+        "request_failed": "Request failed with partial coverage",
+        "truncated": "Result limit reached"
+      },
+      "needFormulas": "No candidate formulas were found. Supply explicit formulas to start screening.",
+      "reasons": {
+        "connector_missing": "Materials Project connector is missing",
+        "connector_disabled": "Materials Project connector is disabled",
+        "connector_not_allowed": "The project does not allow this connector",
+        "credential_missing": "Materials Project credential is missing",
+        "credential_unavailable": "Materials Project credential could not be read",
+        "access_denied": "Access denied",
+        "budget_exhausted": "Source time budget reached",
+        "timeout": "Query timed out",
+        "network": "Connection failed",
+        "rate_limit": "Request limit reached",
+        "server_error": "Database service failed",
+        "query_failed": "Query failed"
+      }
+    },
     "boundModelHint": "This is the configured binding frozen by the host. Inspect the native session and provenance for observed model usage.",
     "retryPausedHint": "Retry queues a new attempt. Resume the paused run to dispatch queued work.",
     "editorTitle": "Workflow builder",
@@ -437,6 +473,7 @@
     "editingBuiltin": "Editing a built-in workflow. Run uses the current edits; Save updates the built-in library.",
     "editingProject": "Editing a saved project workflow. Run uses the current edits; Save updates the project library.",
     "editAndRerun": "Edit and run again",
+    "restartThermalResearch": "Run again from scratch",
     "executionSnapshotHint": "A run retains its execution snapshot and receipts without adding the workflow to a saved library.",
     "library": {
       "builtin": "Built-in workflows",

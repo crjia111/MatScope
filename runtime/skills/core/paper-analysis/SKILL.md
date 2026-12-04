@@ -7,7 +7,7 @@ metadata:
 
 # Paper reading and evidence
 
-Use download-paper with a public URL; extract-text accepts local papers or a catalog and writes text plus papers.json. Require full text with --require-fulltext when needed. Batch text paths are the returned content_file values.
+Use download-paper with a public URL or `--doi` to look up an open copy. Extract-text accepts local papers or a catalog and writes text plus papers.json. For downloaded PDFs and article XML, pass `--expected-doi` and `--expected-title` when available to check paper identity. Require full text with --require-fulltext when needed. Batch text paths are the returned content_file values.
 
 read-segment takes input, start and length and returns next_start; find-in-text takes input and term and returns literal offsets. Offsets count Unicode characters. These local operations do not need a remote chat service. analyze-paper optionally uses the configured compatible service; otherwise the current agent reads the extracted evidence directly.
 

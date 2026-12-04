@@ -1,13 +1,45 @@
 """Request documented HTTP endpoints with bounded response sizes."""
 import json
-import math
+import os
 import shutil
 import ssl
 import subprocess
 import tempfile
+from time import monotonic, sleep
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
+
+
+class RemoteHttpError(RuntimeError):
+    def __init__(self, host, error):
+        super().__init__(f"{host} returned HTTP {error.code}")
+        self.status = error.code
+        self.retry_after = error.headers.get("Retry-After") if error.headers else None
+
+
+class RemoteNetworkError(RuntimeError):
+    pass
+
+
+def query_request(url, **options):
+    """Bound each request and reserve time for exporting structures and receipts."""
+    deadline = float(os.getenv("SCIMESH_QUERY_DEADLINE", "inf")) - 5
+    for attempt in range(2):
+        try:
+            return request(url, timeout=8, deadline=deadline, **options)
+        except (RemoteHttpError, RemoteNetworkError, TimeoutError) as error:
+            delay = 0.25
+            if isinstance(error, RemoteHttpError):
+                if error.status != 429 and not 500 <= error.status < 600:
+                    raise
+                if error.retry_after:
+                    if not error.retry_after.isascii() or not error.retry_after.isdecimal():
+                        raise
+                    delay = max(delay, int(error.retry_after))
+            if attempt or deadline - monotonic() <= delay + 1:
+                raise
+            sleep(delay)
 
 
 def _tls12_context():
@@ -38,19 +70,28 @@ def _read_curl(url, data, request_headers, timeout, max_bytes):
         raise RuntimeError("curl is not installed")
     command = [
         curl, "--silent", "--show-error", "--fail",
-        "--max-time", str(max(1, math.ceil(timeout))), "--output", "-",
+        "--max-time", f"{max(0.001, timeout):.3f}", "--output", "-",
         "--request", "POST" if data is not None else "GET",
     ]
-    for name, value in request_headers.items():
-        command.extend(("--header", f"{name}: {value}"))
+    header_lines = [f"{name}: {value}" for name, value in request_headers.items()]
+    if any("\r" in header or "\n" in header for header in header_lines):
+        raise ValueError("Invalid HTTP header")
+    if data is None:
+        command.extend(("--header", "@-"))
+        input_data = ("\n".join(header_lines) + "\n").encode("utf-8")
+    else:
+        for header in header_lines:
+            command.extend(("--header", header))
+        input_data = data
     if data is not None:
         command.extend(("--data-binary", "-"))
     command.append(url)
-    error_output = tempfile.TemporaryFile()
+    output_dir = os.getenv("SCIMESH_OUTPUT_DIR")
+    error_output = tempfile.TemporaryFile(dir=output_dir if output_dir and os.path.isdir(output_dir) else os.getcwd())
     try:
         process = subprocess.Popen(
             command,
-            stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=error_output,
         )
@@ -58,12 +99,12 @@ def _read_curl(url, data, request_headers, timeout, max_bytes):
         error_output.close()
         raise RuntimeError(f"Unable to start curl: {exc.strerror or exc}") from None
     try:
-        if data is not None:
-            try:
-                process.stdin.write(data)
-                process.stdin.close()
-            except BrokenPipeError:
-                process.stdin.close()
+        try:
+            process.stdin.write(input_data)
+        except BrokenPipeError:
+            pass
+        finally:
+            process.stdin.close()
         body = process.stdout.read(max_bytes + 1)
         if len(body) > max_bytes:
             process.kill()
@@ -86,7 +127,7 @@ def _read_curl(url, data, request_headers, timeout, max_bytes):
         error_output.close()
 
 
-def request(url, payload=None, headers=None, *, raw=False, timeout=60, max_bytes=30_000_000):
+def request(url, payload=None, headers=None, *, raw=False, timeout=60, max_bytes=30_000_000, deadline=None):
     address = urlsplit(url)
     if address.scheme not in {"https", "http"} or not address.hostname or address.username or address.password:
         raise ValueError("Use an HTTP(S) URL without embedded credentials")
@@ -96,31 +137,45 @@ def request(url, payload=None, headers=None, *, raw=False, timeout=60, max_bytes
         request_headers["Content-Type"] = "application/json"
     request_headers.update(headers or {})
     req = urllib.request.Request(url, data=data, headers=request_headers)
+    deadline = min(deadline if deadline is not None else float("inf"),
+                   float(os.getenv("SCIMESH_QUERY_DEADLINE", "inf")))
+    attempt_deadline = None
+
+    def remaining():
+        nonlocal attempt_deadline
+        now = monotonic()
+        if attempt_deadline is None:
+            attempt_deadline = min(deadline, now + timeout)
+        available = attempt_deadline - now
+        if available <= 0:
+            raise TimeoutError("Query deadline exceeded")
+        return available
+
     body = None
     network_errors = []
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(req, timeout=remaining()) as response:
             body = response.read(max_bytes + 1)
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"{address.hostname} returned HTTP {exc.code}") from None
+        raise RemoteHttpError(address.hostname, exc) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         network_errors.append(str(exc))
         if address.scheme == "https" and _looks_like_tls_error(exc):
             try:
-                with urllib.request.urlopen(req, timeout=timeout, context=_tls12_context()) as response:
+                with urllib.request.urlopen(req, timeout=remaining(), context=_tls12_context()) as response:
                     body = response.read(max_bytes + 1)
             except urllib.error.HTTPError as retry_error:
-                raise RuntimeError(f"{address.hostname} returned HTTP {retry_error.code}") from None
+                raise RemoteHttpError(address.hostname, retry_error) from None
             except (urllib.error.URLError, TimeoutError, OSError) as retry_error:
                 network_errors.append(str(retry_error))
         if body is None and address.scheme == "https":
             try:
-                body = _read_curl(url, data, request_headers, timeout, max_bytes)
+                body = _read_curl(url, data, request_headers, remaining(), max_bytes)
             except (RuntimeError, ValueError) as curl_error:
                 network_errors.append(str(curl_error))
     if body is None:
         detail = next((error for error in reversed(network_errors) if error), "unknown network error")
-        raise RuntimeError(f"Request to {address.hostname} failed: {detail}") from None
+        raise RemoteNetworkError(f"Request to {address.hostname} failed: {detail}") from None
     if len(body) > max_bytes:
         raise ValueError(f"Response from {address.hostname} exceeds {max_bytes} bytes")
     return body if raw else json.loads(body)

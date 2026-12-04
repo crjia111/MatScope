@@ -78,6 +78,7 @@ def run():
     with args.model_path.open("rb") as stream:
         model_hash = hashlib.file_digest(stream, "sha256").hexdigest()
     result = {"schema_version": 1, "status": "completed", "converged": converged,
+              "convergence_status": "converged" if converged else "not_converged",
               "temperature_K": args.temperature, "unit": "W/(m K)", "input_identity": identity,
               "method": "phono3py_rta", "software": {"phono3py": version("phono3py"), "mattersim": version("mattersim")},
               "model_sha256": model_hash, "thermal_conductivity_W_mK": value,
