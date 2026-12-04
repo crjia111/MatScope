@@ -1209,9 +1209,10 @@ fn explicit_interruption_acknowledgement_preserves_receipts_and_never_replays() 
 #[test]
 fn system_default_engine_defaults_to_langgraph_and_persists_switches() {
     let fixture = Fixture::new();
+    let root = fixture.path.canonicalize().unwrap();
     let env = crate::Env::new(
-        fixture.path.join("private"),
-        fixture.path.join("resources"),
+        root.join("private"),
+        root.join("resources"),
         None,
         "test".into(),
     );

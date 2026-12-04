@@ -243,7 +243,8 @@ mod tests {
     use super::*;
     #[test]
     fn listing_does_not_populate_workflow_library() {
-        let root = std::env::temp_dir().join(store::id("workflow-library").unwrap());
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        let root = temp.join(store::id("workflow-library").unwrap());
         let env = Env::new(
             root.join("private"),
             root.join("resources"),
@@ -252,14 +253,14 @@ mod tests {
         );
         // A real project state directory requires an existing workspace.
         std::fs::create_dir_all(&root).unwrap();
-        let library = list(&env, &root.canonicalize().unwrap()).unwrap();
+        let library = list(&env, &root).unwrap();
         assert!(library.project.is_empty());
         assert!(library.builtin.is_empty());
         assert!(!root
             .join(".openscience/workflow-library/library.json")
             .exists());
         assert!(!root.join("private/workflows/library.json").exists());
-        assert_eq!(root.parent(), Some(std::env::temp_dir().as_path()));
+        assert_eq!(root.parent(), Some(temp.as_path()));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

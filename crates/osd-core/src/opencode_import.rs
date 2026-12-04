@@ -1456,6 +1456,7 @@ mod tests {
     fn database_import_reads_active_opencode_two_credentials_without_changing_database() {
         let root = root();
         std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let path = root.join("opencode.db");
         let connection = Connection::open(&path).unwrap();
         connection.execute_batch("CREATE TABLE credential (id TEXT, integration_id TEXT, value TEXT, method_id TEXT, active INTEGER, time_updated INTEGER, connector_id TEXT)").unwrap();
