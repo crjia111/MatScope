@@ -72,10 +72,16 @@ below for other research requests.
    and a shortlist of at most 3. User budgets and candidate-source choices win.
 3. Delegate independent literature and source discovery tasks. Literature
    supplies physical hypotheses, existing material formulas, source passages,
-   reported properties and preparation evidence. The candidate role obtains
-   database CIFs and bounded generated structures, validates them, and preserves
-   IDs and origin. Composition choices require a stated chemical or evidence
-   basis. A generated structure's novelty remains unverified.
+   reported properties and preparation evidence. For element-driven requests,
+   the data-review role proposes new reduced formulas from chemical and evidence
+   reasoning; it must not reuse a formula in the checked database formula set.
+   Literature-reported formulas remain eligible when absent from those databases
+   and must be labeled with their paper evidence. The host checks every proposal
+   against all configured databases and only generates formulas with complete
+   no-match coverage. Explicit user formulas are the exception and retain a
+   user-specified origin. Generate bounded structures, validate them, and
+   preserve formula reasoning, evidence, IDs and origin. Structural novelty
+   remains separately checked.
 4. Wait for checked structures. Delegate each candidate's simulation with
    explicit paths and resources. Preserve originals; default known structures
    to fixed-cell relaxation and generated structures to variable-cell relaxation,
@@ -89,12 +95,13 @@ below for other research requests.
    reported generated alternative, run bounded harmonic phonon analysis when
    the configured environment supports it. If it cannot be run, record the
    blocker and keep the final report partial. Report actual negative frequencies
-   and sampled q-path locations; near-zero modes need a sensitivity rerun. Only
+   and sampled q-path locations; near-zero modes need a sensitivity rerun. Use
    candidates with zero negative frequencies in the supplied sampled dispersion
-   may be recommended. If none pass, make no final recommendation and downgrade
-   the highest-ranked candidate to a conditional research lead. This sampled
-   check does not establish all-wavevector, finite-temperature or thermodynamic
-   stability.
+   for formal recommendations, and retain the strongest available alternatives
+   as possible low-thermal-conductivity materials when checks remain incomplete.
+   Put calculation gaps, range deviations and stability caveats under the
+   report's dedicated Limitations section. This sampled check does not establish
+   all-wavevector, finite-temperature or thermodynamic stability.
 6. Delegate the shortlist and any separately labeled generated_alternatives to
    experiment-planner with existing literature
    evidence and facility constraints. It owns synthesis-planning and the checked

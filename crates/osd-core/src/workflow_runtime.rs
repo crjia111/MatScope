@@ -1868,7 +1868,7 @@ mod tests {
             "outputContract":{"artifacts":[node_path],"requireEvidence":true}
         })).unwrap();
         std::fs::create_dir_all(workspace.join(input_path).parent().unwrap()).unwrap();
-        std::fs::write(workspace.join(input_path), r#"{"formulas":["SiC"]}"#).unwrap();
+        std::fs::write(workspace.join(input_path), r#"{"formulas":["SiC"],"known_formulas":["SiC"],"database_candidates":[{"source":"mp","source_id":"mp-1"}]}"#).unwrap();
         let request = ExecutionRequest {
             workspace_path: workspace.clone(), run_id: "workflow-fixture".into(),
             node_id: "data-review".into(), attempt_id: "attempt-fixture".into(), generation: 1,
@@ -1884,9 +1884,13 @@ mod tests {
         let file = workspace.join(node_path);
         std::fs::write(&file, "{").unwrap();
         assert!(thermal::review_handoff(&request).unwrap_err().contains("Invalid JSON"));
-        std::fs::write(&file, r#"{"formulas":["SiC"],"rationale":{}}"#).unwrap();
+        std::fs::write(&file, r#"{"formulas":["Si2C"],"rationale":{},"evidence":{}}"#).unwrap();
         assert!(thermal::review_handoff(&request).unwrap_err().contains("missing a rationale"));
-        std::fs::write(&file, r#"{"formulas":["SiC"],"rationale":{"SiC":"Checked references"}}"#).unwrap();
+        std::fs::write(&file, r#"{"formulas":["SiC"],"rationale":{"SiC":"Checked references"},"evidence":{"SiC":[{"source":"mp","id":"mp-1"}]}}"#).unwrap();
+        assert!(thermal::review_handoff(&request).unwrap_err().contains("reuses a database formula"));
+        std::fs::write(&file, r#"{"formulas":["Si2C"],"rationale":{"Si2C":"A literature-inspired stoichiometry"},"evidence":{"Si2C":[{"source":"mp","id":"missing"}]}}"#).unwrap();
+        assert!(thermal::review_handoff(&request).unwrap_err().contains("evidence absent"));
+        std::fs::write(&file, r#"{"formulas":["Si2C"],"rationale":{"Si2C":"A literature-inspired stoichiometry"},"evidence":{"Si2C":[{"source":"mp","id":"mp-1"}]}}"#).unwrap();
         let (_, receipt) = thermal::review_handoff(&request).unwrap();
         let tool = |assignment_id: &str| json!({"type":"assistant","content":[{
             "type":"tool", "name":thermal::REVIEW_TOOL, "state":{"status":"completed","content":[
@@ -1913,7 +1917,7 @@ mod tests {
         assert!(parse_handoff(&legacy_literature.to_string()).is_err());
         assert!(legacy_review_receipt(&legacy_literature.to_string(), &request.attempt_id, &receipt));
         assert!(!legacy_review_receipt(&legacy_literature.to_string(), "attempt-other", &receipt));
-        std::fs::write(&file, r#"{"formulas":[],"rationale":{}}"#).unwrap();
+        std::fs::write(&file, r#"{"formulas":["Si2C"],"rationale":{"Si2C":"Changed after submit"},"evidence":{"Si2C":[{"source":"mp","id":"mp-1"}]}}"#).unwrap();
         assert!(submitted_review(&request, &messages).unwrap_err().contains("changed after submit_review"));
         assert!(!legacy_review_receipt(&legacy_literature.to_string(), &request.attempt_id, &artifact(&workspace, node_path).unwrap()));
 

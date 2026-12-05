@@ -72,18 +72,86 @@ pub(crate) fn review_handoff(request: &ExecutionRequest) -> Result<(Handoff, Art
     let summary = if request.node_id == "data-review" {
         let data = inputs.iter().find(|(path, _)| path.ends_with("/data/summary.json"))
             .ok_or("Data review has no checked data summary")?;
-        let searched = data.1["formulas"].as_array().ok_or("Data summary has no formulas array")?;
+        let known = data.1["known_formulas"].as_array()
+            .or_else(|| data.1["formulas"].as_array())
+            .ok_or("Data summary has no known_formulas array")?;
+        let mut database_ids = HashSet::new();
+        for key in ["references", "phase_references"] {
+            if let Some(rows) = data.1[key].as_array() {
+                for row in rows {
+                    if let (Some(source), Some(id)) = (row["source"].as_str(), row["id"].as_str()) {
+                        database_ids.insert((source.to_owned(), id.to_owned()));
+                    }
+                    if let Some(origins) = row["origins"].as_array() {
+                        for origin in origins {
+                            if let (Some(source), Some(id)) = (origin["source"].as_str(), origin["source_id"].as_str()) {
+                                database_ids.insert((source.to_owned(), id.to_owned()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for key in ["candidates", "database_candidates"] {
+        if let Some(rows) = data.1[key].as_array() {
+            for row in rows {
+                if let (Some(source), Some(id)) = (row["source"].as_str(), row["source_id"].as_str()) {
+                    database_ids.insert((source.to_owned(), id.to_owned()));
+                }
+                if let Some(origins) = row["origins"].as_array() {
+                    for origin in origins {
+                        if let (Some(source), Some(id)) = (origin["source"].as_str(), origin["source_id"].as_str()) {
+                            database_ids.insert((source.to_owned(), id.to_owned()));
+                        }
+                    }
+                }
+            }
+        }
+        }
+        let mut paper_ids = HashSet::new();
+        for (path, literature) in &inputs {
+            if path.ends_with("/literature/summary.json") || path.ends_with("/literature-formulas/summary.json") {
+                if let Some(catalogues) = literature["catalogues"].as_array() {
+                    for catalogue in catalogues {
+                        if let Some(papers) = catalogue["papers"].as_array() {
+                            paper_ids.extend(papers.iter().filter_map(|paper| paper["paper_id"].as_str().map(str::to_owned)));
+                        }
+                    }
+                }
+            }
+        }
         let formulas = review["formulas"].as_array().ok_or("data-review.json requires a formulas array")?;
         let rationale = review["rationale"].as_object().ok_or("data-review.json requires a rationale object keyed by formula")?;
+        let evidence = review["evidence"].as_object().ok_or("data-review.json requires an evidence object keyed by formula")?;
         let mut selected = HashSet::new();
         for value in formulas {
             let formula = value.as_str().filter(|formula| valid_formula(formula))
                 .ok_or("data-review.json contains an invalid formula")?;
-            if !searched.contains(value) || !selected.insert(formula) {
-                return Err(format!("data-review.json has an unsearched or duplicate formula: {formula}"));
+            if known.contains(value) {
+                return Err(format!("data-review.json reuses a database formula: {formula}"));
+            }
+            if !selected.insert(formula) {
+                return Err(format!("data-review.json contains a duplicate formula: {formula}"));
             }
             if rationale.get(formula).and_then(Value::as_str).is_none_or(|reason| reason.trim().is_empty()) {
                 return Err(format!("data-review.json is missing a rationale for {formula}"));
+            }
+            let citations = evidence.get(formula).and_then(Value::as_array)
+                .filter(|items| !items.is_empty())
+                .ok_or_else(|| format!("data-review.json is missing evidence for {formula}"))?;
+            for item in citations {
+                let source = item["source"].as_str().filter(|source| !source.trim().is_empty())
+                    .ok_or_else(|| format!("data-review.json contains invalid evidence for {formula}"))?;
+                let id = item["id"].as_str().filter(|id| !id.trim().is_empty())
+                    .ok_or_else(|| format!("data-review.json contains invalid evidence for {formula}"))?;
+                let found = if source == "literature" {
+                    paper_ids.contains(id)
+                } else {
+                    database_ids.contains(&(source.to_owned(), id.to_owned()))
+                };
+                if !found {
+                    return Err(format!("data-review.json cites evidence absent from the checked inputs for {formula}"));
+                }
             }
         }
         format!("Submitted the data review with {} selected formulas.", selected.len())
@@ -276,11 +344,12 @@ pub(crate) fn definition(
     let mut generate_dependencies = vec!["literature", "data", "literature-formulas", "literature-review"];
     if brief.formulas.is_empty() {
         nodes.push(json!({
-            "kind":"agent", "id":"data-review", "dependsOn":["data","literature"],
+            "kind":"agent", "id":"data-review", "dependsOn":["data","literature","literature-formulas"],
             "expertId":"materials-data", "model":{"kind":"inherit-expert"},
-            "goal":format!("Review the host's structure and competing phase receipts against the literature. Identify plausible generation compositions drawn only from the searched formulas, and retain source gaps. Write {} as JSON with a formulas array and a rationale for each selected composition. Return a complete assignment when the review file exists, even if no composition was selected.",path("data-review.json")),
-            "inputs":[{"path":path("data/summary.json"),"description":"Known structures and competitive phases with coverage"},
-                      {"path":path("literature/summary.json"),"description":"Checked literature search results"}],
+            "goal":format!("Review the checked database structures, known_formulas, competing phase receipts and literature evidence. Propose plausible NEW generation compositions using chemical and thermal-conductivity reasoning; do not copy any formula in known_formulas. Each proposed formula must contain all required elements, obey exclusions, and include a non-empty rationale plus evidence entries {{source,id}} referring to the checked database or literature inputs. A literature-reported formula is allowed when it is absent from known_formulas, but keep that evidence explicit. Write {} with formulas, rationale and evidence objects. Return a complete assignment when the review file exists, even if no composition was selected.",path("data-review.json")),
+            "inputs":[{"path":path("data/summary.json"),"description":"Known database formulas, structures and competitive phases with coverage"},
+                      {"path":path("literature/summary.json"),"description":"Topic literature evidence"},
+                      {"path":path("literature-formulas/summary.json"),"description":"Thermal-conductivity literature evidence for known compositions"}],
             "outputContract":{"artifacts":[path("data-review.json")],"requireEvidence":true}
         }));
         generate_dependencies.push("data-review");
@@ -346,7 +415,7 @@ pub(crate) fn operations(tool: &str) -> Vec<String> {
     let labels: &[&str] = match tool.strip_prefix(TOOL_PREFIX).unwrap_or_default() {
         "literature" | "literature-formulas" => &["literature-search/search-papers", "paper-analysis/download-paper", "paper-analysis/extract-text"],
         "data" => &["materials-search/discover-materials", "materials-search/search-materials"],
-        "generate" => &["crystal-generation/generate-crystals", "crystal-generation/validate-cif", "materials-novelty/check-novelty"],
+        "generate" => &["crystal-generation/generate-crystals", "crystal-generation/validate-cif", "materials-search/search-materials", "materials-novelty/check-novelty"],
         "relax" => &["structure-optimization/relax-structure", "materials-novelty/check-novelty"],
         "stability" => &["phonon-analysis/calculate-phonon", "phase-stability/calculate-hull", "phase-stability/calculate-free-energy-hull"],
         "conductivity" => &["thermal-conductivity/predict-conductivity", "thermal-conductivity/calculate-transport"],

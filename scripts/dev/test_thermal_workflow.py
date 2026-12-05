@@ -89,6 +89,9 @@ class ThermalContracts(unittest.TestCase):
                   "origins": [{"source": "fixture", "source_id": ident}], "synthesis_evidence": []}
         if origin == "generated":
             record["generation"] = {"seed": 1337, "model": "fixture"}
+            record["formula_novelty_status"] = "novel_to_database"
+            record["formula_rationale"] = "Fixture formula proposed from checked evidence"
+            record["formula_evidence"] = [{"source": "fixture", "id": ident}]
         self.manifest["candidates"].append(record)
         return record
 
@@ -188,8 +191,8 @@ class ThermalContracts(unittest.TestCase):
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["recommendations"], [])
         text = (self.root / result["report"]["path"]).read_text(encoding="utf8")
-        self.assertIn("No candidate qualifies", text)
-        self.assertIn("Conditional lead", text)
+        self.assertIn("Possible low-thermal-conductivity materials", text)
+        self.assertIn("Possible material", text)
         del row["transport"]
         result = self.research_report()
         self.assertEqual(result["status"], "partial")
@@ -205,7 +208,7 @@ class ThermalContracts(unittest.TestCase):
         result = self.research_report("--language", "zh")
         self.assertEqual(result["status"], "partial")
         text = (self.root / result["report"]["path"]).read_text(encoding="utf8")
-        for message in ("静态凸包 · 未评估", "请求超时", "参考相弛豫预算耗尽 — Si, SiO2"):
+        for message in ("静态凸包 · 评估待补充", "请求超时", "参考相弛豫预算耗尽 — Si, SiO2"):
             self.assertIn(message, text)
         evidence = self.common.read_json(result["evidence_chain"]["path"])
         self.assertEqual(evidence["candidates"][0]["hull_assessments"], row["hull_assessments"])
@@ -236,8 +239,9 @@ class ThermalContracts(unittest.TestCase):
         result = self.research_report("--language", "zh")
         self.assertEqual(result["status"], "partial")
         report = (self.root / result["report"]["path"]).read_text(encoding="utf8")
-        self.assertIn("探索结果", report)
-        self.assertIn("文献证据不足，新颖性待核实", report)
+        self.assertIn("可能的低热导材料", report)
+        self.assertIn("局限性", report)
+        self.assertIn("文献覆盖正在扩展", report)
 
     def test_host_transport_receipts_keep_terminal_status_and_budget(self):
         workflow = module("thermal-screening", "research_workflow.py")
@@ -383,6 +387,52 @@ class ThermalContracts(unittest.TestCase):
         self.assertEqual(self.checker.screen(self.manifest)["shortlist"], [])
         row["transport"] = self.put("wrong-candidate-transport.json", dict(transport, input_identity=known["structure"]))
         self.assertEqual(self.checker.screen(self.manifest)["shortlist"], [])
+
+    def test_auto_formula_screen_rejects_reduced_formula_already_in_database(self):
+        row, _ = self.research_fixture()
+        self.manifest["known_formulas"] = ["Si4O8"]
+        screened = self.checker.screen(self.manifest)
+        self.assertEqual(screened["shortlist"], [])
+        self.assertIn("checked novel formula", screened["unresolved"][0]["reason"])
+
+    def test_user_formula_exception_keeps_explicit_provenance(self):
+        row, _ = self.research_fixture()
+        row["formula_novelty_status"] = "user_specified"
+        self.manifest.update(formula_mode="user_specified", formulas=["SiO2"])
+        self.assertEqual([item["candidate_id"] for item in self.checker.screen(self.manifest)["shortlist"]],
+                         ["generated"])
+
+    def test_formula_novelty_requires_complete_source_checks_and_rejects_any_hit(self):
+        workflow = module("thermal-screening", "research_workflow.py")
+        stage = workflow.Stage("generate", {"inputs": {"brief": {}}}, self.root / "results/formula-check")
+        reports = {}
+        for source in workflow.SOURCES:
+            status = "incomplete" if source == "cod" else "complete"
+            records = [{"source_id": "existing"}] if source == "mp" else []
+            reports[source] = self.put(f"formula-check/{source}.json", {
+                "coverage": {source: {"status": status}}, "records": records,
+            })
+
+        def check(_skill, _operation, args, **_options):
+            source = args[args.index("--sources") + 1]
+            return {"data": reports[source]["path"]}
+
+        with patch.object(stage, "call", side_effect=check):
+            result = stage.check_formula_novelty("Si2C")
+        self.assertEqual(result["status"], "known_in_database")
+        self.assertEqual(result["sources"]["mp"], "known")
+
+        reports["mp"] = self.put("formula-check/mp-empty.json", {
+            "coverage": {"mp": {"status": "complete"}}, "records": [],
+        })
+        with patch.object(stage, "call", side_effect=check):
+            result = stage.check_formula_novelty("Si2C")
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(result["sources"]["cod"], "incomplete")
+
+    def test_formula_key_normalizes_reduced_and_subscript_forms(self):
+        self.assertEqual(self.checker.formula_key("Si4O8"), self.checker.formula_key("SiO2"))
+        self.assertEqual(self.checker.formula_key("Ag₂Sb₂"), self.checker.formula_key("AgSb"))
 
     def test_stage_requires_terminal_receipt_and_rechecks_artifact_hashes(self):
         workflow = module("thermal-screening", "research_workflow.py")
@@ -631,7 +681,7 @@ class ThermalContracts(unittest.TestCase):
         workflow = module("thermal-screening", "research_workflow.py")
         name = "research/thermal-generate"
         search = {"catalogues": [], "search_complete": True, "date": "2026-12-02", "skill_receipts": []}
-        data = self.put(f"{name}/data/summary.json", {"formulas": ["SiC"], "references": [], "skill_receipts": []})
+        data = self.put(f"{name}/data/summary.json", {"formulas": ["Si2C"], "references": [], "skill_receipts": []})
         topic = self.put(f"{name}/literature/summary.json", search)
         formulas = self.put(f"{name}/literature-formulas/summary.json", search)
         review = self.put(f"{name}/literature-review.json", {"status": "complete", "papers": []})
@@ -643,8 +693,8 @@ class ThermalContracts(unittest.TestCase):
         with patch.object(stage, "call", return_value={"status": "complete", "structures": []}) as call:
             result = stage.generate()
         call.assert_called_once()
-        self.assertEqual(call.call_args.args[2][:2], ["--formula", "SiC"])
-        self.assertEqual(result["generation_gaps"], [])
+        self.assertEqual(call.call_args.args[2][:2], ["--formula", "Si2C"])
+        self.assertEqual(result["generation_gaps"], ["no_valid_generated_structure"])
 
     def test_report_handles_an_omitted_or_skipped_experiment(self):
         workflow = module("thermal-screening", "research_workflow.py")
@@ -1164,10 +1214,11 @@ class ThermalContracts(unittest.TestCase):
         self.assertEqual(result["downgraded_candidates"], ["a"])
         self.assertEqual(result["status"], "completed")
         text = (self.root / result["report"]["path"]).read_text(encoding="utf8")
-        self.assertIn("1 imaginary frequencies", text)
-        self.assertIn("- -0.12 THz, q = (0, 0, 0)", text)
-        self.assertIn("No candidate qualifies", text)
-        self.assertIn("Conditional lead", text)
+        self.assertIn("1 negative frequencies", text)
+        self.assertIn("-0.12 THz, q = (0, 0, 0)", text)
+        self.assertIn("Possible low-thermal-conductivity materials", text)
+        self.assertIn("Possible material", text)
+        self.assertLess(text.index("Limitations"), text.index("1 negative frequencies"))
         self.put("phonon/dispersion.csv", "changed after indexing")
         with self.assertRaisesRegex(ValueError, "CSV hash is missing or changed"):
             report.validate_legacy(screening, [], {"items": []}, index)

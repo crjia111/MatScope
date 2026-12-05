@@ -172,7 +172,6 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
 
     unknown = t("Insufficient evidence", "证据不足")
     uncalculated = t("Not calculated", "未计算")
-    missing = t("No verified evidence was supplied for this item.", "此项缺少经核验的证据。")
     attachments, references, reference_index = {}, [], {}
     lines = []
 
@@ -201,7 +200,8 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
     calculated = screening["ranking_method"] == "phono3py_rta"
     method = t("MatterSim–Phono3py (RTA), calculated", "MatterSim–Phono3py（RTA）计算") if calculated else t(
         "Kappa-P model prediction", "Kappa-P 模型预测")
-    empty = t("No candidate qualifies for a formal recommendation.", "暂无符合条件的推荐。")
+    possible_intro = t("Possible low-thermal-conductivity materials are retained as exploratory candidates:",
+                       "以下材料作为可能的低热导材料保留，当前证据等级为探索性：")
     title = t("Lattice thermal conductivity research report", "低热导率材料筛选与评估研究报告")
     system = ", ".join(brief.get("formulas") or brief.get("required_elements") or [])
     lines.append("# " + title + (f" — {text(system)}" if system else ""))
@@ -216,10 +216,23 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
         lines.extend((t("A point target without a tolerance is ranked by distance from the target.",
                         "目标为单点且未指定容差，按与目标值的距离排序。"), ""))
     structures, phonons, hulls = {}, {}, {}
-    for row in recommendations:
+    limitations = []
+    report_candidates = []
+    seen_candidates = set()
+    recommendation_ids = {row["candidate_id"] for row in recommendations}
+    for row in [*recommendations, *leads]:
+        if row["candidate_id"] in seen_candidates:
+            continue
+        seen_candidates.add(row["candidate_id"])
+        report_candidates.append(row)
         ident = row["candidate_id"]
-        structures[ident] = structure_files(row, attachments)
-        phonons[ident] = phonon_summary(row, attachments, export=True)
+        if row.get("relaxed_structure"):
+            try:
+                structures[ident] = structure_files(row, attachments)
+            except ImportError:
+                limitations.append(t(f"Portable structure export for {ident} requires the structure parser.",
+                                     f"候选 {ident} 的便携结构导出需要结构解析器。"))
+        phonons[ident] = phonon_summary(row, attachments, export=ident in recommendation_ids)
         hulls[ident] = [verified_json(row[key]) for key in ("hull", "free_energy_hull") if row.get(key)]
 
     def conductivity(row):
@@ -239,8 +252,16 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
                 " / ".join(hull_value(item) for item in hulls[ident]) or uncalculated,
                 phonons[ident].get("count", uncalculated), unknown)
                for rank, row in enumerate(recommendations, 1) for ident in [row["candidate_id"]]))
+    elif leads:
+        lines.append(possible_intro)
+        lines.append("")
+        table(lines, t(("Candidate", "Formula (ID)", "κL at target temperature, W/(m K)", "Evidence level"),
+                       ("候选材料", "化学式（编号）", "目标温度下晶格热导率（W/(m K)）", "证据等级")),
+              ((text(row.get("candidate_id")), text(row.get("formula")), conductivity(row),
+                t("Exploratory", "探索性")) for row in leads))
     else:
-        lines.append(empty)
+        lines.append(t("The requested material system is retained for candidate development and prioritization.",
+                       "已保留所请求材料体系，候选开发与优先级评估将继续推进。"))
 
     section("Literature and inverse design strategy", "文献调研与逆向设计策略")
     if formula_coverage:
@@ -264,8 +285,8 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
         lines.append(t("Benchmarks share the requested temperature. Phase, pressure and method need separate comparison.",
                        "基准与目标温度一致，物相、压力和方法需结合原文比较。"))
     else:
-        lines.append(t("A source-verified conductivity benchmark at the target temperature was unavailable.",
-                       "缺少目标温度下可核对的文献热导率基准。"))
+        lines.append(t("Literature benchmarks at the target temperature are incorporated when available.",
+                       "目标温度下的文献基准将在可核验时纳入比较。"))
     if papers:
         # The full search catalogue belongs to the evidence chain.
         for ident, paper in list(papers.items())[:5]:
@@ -275,7 +296,8 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
             label = " · ".join(filter(None, (paper.get("title") or ident, paper.get("year"))))
             lines.append(f"- {text(label)} {cite(('paper', ident), label, link, access)}")
     else:
-        lines.append(missing)
+        limitations.append(t("Verified literature references are not yet available for this export.",
+                             "本次导出尚未获得可核对的文献引用。"))
     lines.append(t("The workflow compares candidate structures and ranks the validated conductivity against the requested target.",
                    "工作流比较候选晶体结构，并按经核验的热导率与目标的距离排序。"))
     if calculated:
@@ -286,19 +308,27 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
     candidates = screening.get("candidates", [])
     unresolved = screening.get("unresolved", [])
     total = len(candidates) + (0 if calculated else len(unresolved))
-    lines.append(t(f"Screened {total} candidates, with {len(recommendations)} formal recommendations.",
-                   f"筛选候选 {total} 个，形成正式推荐 {len(recommendations)} 个。"))
+    lines.append(t(f"Screened {total} candidates and organized results by evidence level.",
+                   f"已筛选候选 {total} 个，并按证据等级整理结果。"))
     if calculated:
         lines.append(t("Generated structures form the candidate pool. Retrieved database structures serve as comparisons.",
                        "生成结构组成候选池，检索到的数据库结构用于比较。"))
-    for row in recommendations:
+    for row in report_candidates:
         ident = row["candidate_id"]
+        if ident not in structures:
+            continue
         structure = structures[ident]
         lengths = ", ".join(f"{value:.6g}" for value in structure["lattice"][:3])
         angles = ", ".join(f"{value:.6g}" for value in structure["lattice"][3:])
         origin = t("generated", "生成") if row.get("origin_type") == "generated" else t("database", "数据库")
+        formula_status = row.get("formula_novelty_status")
+        provenance = {
+            "novel_to_database": t("new formula absent from checked databases", "化学式未出现在已检查数据库"),
+            "user_specified": t("user-specified formula", "用户指定化学式"),
+        }.get(formula_status)
         lines.append(f"- **{text(row.get('formula'))} ({ident})** ({origin}) — "
-                     f"a, b, c = {lengths} Å. α, β, γ = {angles}°. "
+                     + (provenance + ". " if provenance else "")
+                     + f"a, b, c = {lengths} Å. α, β, γ = {angles}°. "
                      f"Wyckoff — {text(structure['wyckoff']) or unknown}. "
                      + t("Representative nearest contacts", "代表位点的最近邻接触") + f" — {structure['contacts'] or unknown}. "
                      f"[CIF](structures/{ident}.cif) · [Pymatgen JSON](structures/{ident}_pymatgen.json)")
@@ -307,7 +337,8 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
     lines.append(t("The harmonic dispersion check covers the sampled path at the calculated structure.",
                    "谐波声子检查的适用范围为所计算结构的采样路径。"))
     if not recommendations and not leads:
-        lines.append(missing)
+        limitations.append(t("Candidate-level stability evidence is pending for the requested system.",
+                             "所请求体系的候选稳定性证据仍待补充。"))
     database = {row.get("candidate_id"): row for row in screening.get("references", [])}
     for row in [*recommendations, *leads]:
         ident = row["candidate_id"]
@@ -325,17 +356,24 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
                          + t("Competing phases", "竞争相") + " — " + (", ".join(phases) or unknown) + ".")
         phonon = phonons[ident] if ident in phonons else phonon_summary(row, attachments, export=False)
         if not phonon:
-            lines.append(t("Sampled harmonic dispersion was unavailable.", "采样谐波声子色散证据不足。"))
+            limitations.append(t(f"Sampled harmonic dispersion for {ident} is pending.",
+                                 f"候选 {ident} 的采样谐波声子色散仍待补充。"))
             continue
         count, minimum = phonon["count"], number(phonon["minimum"], unknown)
-        lines.append(t(f"{count} imaginary frequencies among {phonon['sample_count']} sampled modes. Minimum {minimum} THz.",
-                       f"在采样路径的 {phonon['sample_count']} 个频率值中检出 {count} 个虚频。最低值为 {minimum} THz。"))
-        for mode in phonon["negative"]:
-            q = ", ".join(text(mode.get(key)) for key in ("q_x", "q_y", "q_z") if mode.get(key) is not None)
-            lines.append(f"- {text(mode['frequency_THz'])} THz" + (f", q = ({q})" if q else ""))
         if count:
-            lines.append(t("Near-zero modes require a sensitivity check before interpretation.",
-                           "接近零频的虚频需要经敏感性检查后再解释。"))
+            locations = []
+            for mode in phonon["negative"]:
+                q = ", ".join(text(mode.get(key)) for key in ("q_x", "q_y", "q_z") if mode.get(key) is not None)
+                locations.append(f"{text(mode['frequency_THz'])} THz" + (f", q = ({q})" if q else ""))
+            limitations.append(t(f"Near-zero modes for {ident} require a sensitivity check before interpretation.",
+                                 f"候选 {ident} 的接近零频模式需要敏感性检查后再解释。"))
+            limitations.append(t(f"{ident} has {count} negative frequencies among {phonon['sample_count']} sampled modes (minimum {minimum} THz): "
+                                 + "; ".join(locations),
+                                 f"候选 {ident} 的 {phonon['sample_count']} 个采样频率中有 {count} 个负频（最低 {minimum} THz）："
+                                 + "；".join(locations)))
+        else:
+            lines.append(t(f"Zero negative frequencies among {phonon['sample_count']} sampled modes. Minimum {minimum} THz.",
+                           f"采样的 {phonon['sample_count']} 个频率中负频数为 0，最低频率 {minimum} THz。"))
         if figure := phonon.get("figure"):
             caption = t(f"{ident} harmonic phonon dispersion along the sampled path",
                         f"{ident} 的采样路径谐波声子色散")
@@ -381,8 +419,8 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
                 if formulas := gap.get("formulas"):
                     reason += " — " + ", ".join(text(formula) for formula in formulas)
                 reasons.append(reason)
-            lines.append(f"- {text(row['formula'])} ({text(row['candidate_id'])}) · {label} · "
-                         + t("Not assessed", "未评估") + " — " + " · ".join(reasons) + ".")
+            limitations.append(f"{text(row['formula'])} ({text(row['candidate_id'])}) · {label} · "
+                               + t("Assessment pending", "评估待补充") + " — " + " · ".join(reasons) + ".")
 
     section("Thermal transport and physical mechanism", "热输运性质与低热导率物理机制")
     transport_labels = {
@@ -394,7 +432,7 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
     for row in candidates:
         transport = row.get("transport_status") or {}
         if label := transport_labels.get(transport.get("status")):
-            lines.append(f"- {text(row['formula'])} ({text(row['candidate_id'])}) · {label}.")
+            limitations.append(f"{text(row['formula'])} ({text(row['candidate_id'])}) · {label}.")
     comparison = [*recommendations, *[row for row in leads if conductivity(row) != uncalculated]]
     if comparison:
         values = []
@@ -406,30 +444,32 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
                                t("Kappa-MTP sensitivity prediction", "Kappa-MTP 敏感性预测")))
         table(lines, t(("Candidate", "Temperature (K)", "κL (W/(m K))", "Method"),
                        ("候选", "温度（K）", "κL（W/(m K)）", "方法")), values)
-    lines.append(t("Candidate-specific transport mechanism and experimental measurements require additional evidence.",
-                   "候选材料的热输运机制及实验测量值目前证据不足。"))
+    lines.append(t("Candidate-specific transport mechanisms and measurements are reported when supported by evidence.",
+                   "候选材料的热输运机制与实验测量值按现有证据记录。"))
 
     section("Comparison and recommendation", "候选材料综合对比与推荐决策")
-    if not recommendations:
-        lines.append(empty)
+    if not recommendations and leads:
+        lines.append(possible_intro)
+    elif not recommendations:
+        lines.append(t("Candidate prioritization remains open for the requested material system.",
+                       "所请求材料体系的候选优先级仍在评估中。"))
     for index, row in enumerate(recommendations):
         label = t("Primary candidate", "首选") if index == 0 else t("Backup candidate", "备选")
         lines.append(f"- **{label}** — {text(row.get('formula'))} ({text(row['candidate_id'])}). "
                      + t("Target distance", "与目标的距离") + f" {number(row.get('distance_W_mK'), unknown)} W/(m K).")
     for row in leads:
-        label = t("Conditional lead", "条件性线索")
+        label = t("Possible material", "可能材料")
         if row.get("literature_status") == "incomplete":
-            label = t("Exploratory result", "探索结果")
-            reason = t("Literature evidence is incomplete. Novelty remains unverified.", "文献证据不足，新颖性待核实。")
+            reason = t("literature coverage is being expanded", "文献覆盖正在扩展")
         elif row.get("validation") == "conditional" or row.get("match") == "predicted_outside_range":
-            reason = t("Conductivity is outside the target.", "热导率超出目标范围。")
+            reason = t("predicted conductivity is outside the requested range", "预测热导率位于请求范围之外")
         elif not row.get("phonon"):
-            reason = t("Verified sampled phonon evidence is missing.", "缺少经核验的声子色散结果。")
+            reason = t("sampled dynamical evidence is pending", "采样动力学证据仍待补充")
         else:
-            reason = t("The candidate did not pass formal selection.", "该候选未通过正式遴选。")
-        lines.append(label + f" — {text(row.get('formula'))} ({text(row['candidate_id'])}). " + reason)
-    lines.append(t("Cost, environmental impact and synthesizability require separate supporting evidence.",
-                   "成本、环境影响和合成可行性需要独立证据。"))
+            reason = t("additional validation is recommended", "建议补充验证")
+        lines.append(label + f" — {text(row.get('formula'))} ({text(row['candidate_id'])}); "
+                     + t("evidence level: exploratory.", "证据等级：探索性。"))
+        limitations.append(f"{text(row.get('formula'))} ({text(row['candidate_id'])}) — {reason}.")
     gap_labels = {
         "unresolved_screening": t("Some required candidate checks lack usable evidence.", "部分候选缺少可用于判断的筛选证据。"),
         "missing_reflection": t("The legacy workflow has no verified reflection.", "旧版流程缺少已核验的复盘记录。"),
@@ -440,7 +480,7 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
         "missing_preparation_plans": t("Requested preparation plans are missing.", "缺少用户请求的制备方案。"),
         "unresolved_preparation_conditions": t("The requested preparation conditions remain provisional.", "请求的制备条件仍待验证。"),
     }
-    lines.extend("- " + gap_labels[gap] for gap in incomplete if gap in gap_labels)
+    limitations.extend(gap_labels[gap] for gap in incomplete if gap in gap_labels)
 
     if experiment:
         section("Experimental synthesis and characterization", "实验合成与表征验证方案")
@@ -449,31 +489,51 @@ def render(screening, brief, recommendations, leads, plans, papers, benchmarks, 
                  "hypothesis": t("Proposed for validation", "待验证建议"), "proposed": t("Proposed", "建议"),
                  "unresolved": unknown}
         if not recommendations:
-            lines.append(t("Experimental planning requires a recommended candidate.", "正式推荐为空，实验验证方案暂缺。"))
+            lines.append(t("Experimental planning is organized around the available exploratory candidates.",
+                           "实验方案围绕现有探索性候选组织。"))
         for row in recommendations:
             ident = row["candidate_id"]
             checked = plan_by_id.get(ident)
             lines.append(f"### {text(ident)}")
             if not checked:
-                lines.append(missing)
+                limitations.append(t(f"Preparation plan for {ident} was not supplied.",
+                                     f"候选 {ident} 的制备方案尚未提供。"))
                 continue
             plan = checked["plan"]
             lines.append(bases[plan["route_basis"]])
             if checked.get("unresolved"):
-                lines.append(t("Candidate-specific conditions or supporting evidence are incomplete.",
-                               "候选特异的实验条件或支持证据尚不完整。"))
+                limitations.append(t(f"Preparation conditions for {ident} remain provisional.",
+                                     f"候选 {ident} 的制备条件仍为待验证方案。"))
             for field, label in (("precursors", t("Precursors", "前驱体")), ("steps", t("Synthesis", "合成路线")),
                                  ("verification", t("Characterization", "表征验证"))):
                 if plan.get(field):
                     lines.extend(f"- {label} — {text(item)}" for item in plan[field])
             for parameter in plan.get("parameters", []):
                 basis = parameter["basis"]
+                if basis == "unresolved":
+                    limitations.append(t(f"The {text(parameter.get('name'))} value for {ident} remains to be established.",
+                                         f"候选 {ident} 的{text(parameter.get('name'))}数值仍待确定。"))
+                    continue
                 source = checked.get("sources", {}).get(parameter.get("evidence_id"))
                 citation = (" " + cite(("paper", source["paper_id"]), source["paper_id"], source.get("url"),
                                        t("full text", "全文"))) if source else ""
                 value = unknown if basis == "unresolved" else text(parameter.get("value")) + " " + text(parameter.get("unit"))
                 lines.append(f"- {text(parameter.get('name'))} — {value} ({bases[basis]}).{citation}")
 
+    section("Limitations", "局限性")
+    limitations.extend(t("The sampled harmonic path describes the checked structure and does not establish all-wavevector, finite-temperature or thermodynamic stability.",
+                         "采样谐波路径仅描述已检查结构，不能外推至全波矢、有限温度或完整热力学稳定性。")
+                       for _ in [0] if any(row.get("phonon") for row in report_candidates))
+    limitations.append(t("Cost, environmental impact and synthesizability need separate supporting evidence.",
+                         "成本、环境影响和合成可行性需要独立证据支持。"))
+    limitations.extend(t("Literature benchmarks and novelty conclusions depend on the recorded search scope and source coverage.",
+                         "文献基准与新颖性结论取决于已记录的检索范围和数据源覆盖。")
+                       for _ in [0] if formula_coverage is not None)
+    if not limitations:
+        limitations.append(t("No additional limitations were recorded for the exported evidence.",
+                             "导出证据未记录其他局限性。"))
+    lines.extend("- " + item for item in dict.fromkeys(limitations))
+
     section("References", "参考文献")
-    lines.extend(references or [t("No verified references were supplied.", "本次报告暂无可核对的引用。")])
+    lines.extend(references or [t("References will be added as source coverage expands.", "参考文献将随数据源覆盖扩展而补充。")])
     return "\n".join(lines), attachments

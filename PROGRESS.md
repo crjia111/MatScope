@@ -1,5 +1,11 @@
 # Progress
 
+2026-12-05 16:02 Standardized thermal research reports to present supported candidates as recommendations or possible materials, with evidence gaps and caveats grouped under Limitations.
+
+2026-12-05 13:02 Enforced database-absent formula proposals for element-driven thermal research, added provenance checks and preserved formula-screening evidence through reports.
+
+2026-12-05 01:25 Added a root Windows launcher for the web service that uses the project's pinned pnpm version for startup and nested build commands.
+
 2026-12-01 13:25 Ported SciMesh's crystal scene into the existing MatScope preview and rebuilt the portable Windows app with its existing data paths, with focused tests and real-CIF browser WebGL checks passing.
 
 2026-11-30 23:56 Standardized research report delivery, added the bilingual thermal report and portable attachments, and verified offline reporting, crystal round-trips, ZIP contents, and desktop and gateway previews.

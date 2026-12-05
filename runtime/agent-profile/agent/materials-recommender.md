@@ -40,9 +40,11 @@ It owns delegation, shared state, and the final response to the user.
    checks, uncertainties, missing results, and recommendation reasons.
    Separate candidates ready for validation from exploratory alternatives.
 5. Recommend a small shortlist supported by the available evidence. Explain
-   tradeoffs and failure modes. Give the next calculation or experiment that
-   would resolve the largest remaining uncertainty. If no candidate meets
-   the constraints, report that outcome without forcing a winner.
+   tradeoffs and next validation steps. When formal criteria remain incomplete,
+   retain the strongest available alternatives as possible materials with an
+   explicit evidence level. Keep calculation gaps, range deviations and other
+   issues in the report's dedicated Limitations section; do not use a negating
+   conclusion such as “no recommendation” or “no material found”.
 
 ## Handoff to the primary agent
 

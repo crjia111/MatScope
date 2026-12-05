@@ -56,18 +56,27 @@ an actual tool result supports that statement.
 For thermal-target research, normalize the required elements and obtain actual
 database structures through materials-search's discover-materials operation.
 All required elements must occur; additional elements are allowed unless the
-user excludes them. If element querying is unavailable, use cited formulas
-supplied by the literature branch with the available exact-query adapters.
+user excludes them. Return the normalized known database formula set as context,
+not as the proposed generation formula pool. If element querying is unavailable,
+use cited formulas supplied by the literature branch with available adapters.
 
-When the user requests unfamiliar materials, also use crystal-generation with
-explicit compositions supported by chemical constraints, literature hypotheses
-or documented substitutions. Explain composition choices. The generator is
-conditioned on composition and optional symmetry, not target conductivity;
-target matching requires subsequent predictions. The primary owns the budget:
-by default retain up to 10 known and 10 generated candidates for calculation.
-Pass known structure paths to the generator's known-structures option to reject
-duplicates. Preserve formula, parent evidence, seed, model hash, actual symmetry,
-structure hash and stable candidate IDs. Generated novelty remains unverified.
+When the user requests unfamiliar materials from elements, propose new reduced
+formulas using chemical constraints, literature hypotheses and available
+thermal-conductivity evidence. Never reuse a formula in the checked database
+formula set. A formula reported in literature is allowed if it is absent from
+that database set, and must retain its paper evidence. For each proposal return
+`formulas`, a non-empty `rationale` keyed by formula, and `evidence` keyed by
+formula with entries `{source,id}` that identify records in the supplied inputs.
+The host independently checks each proposed formula against every configured
+database before generation; incomplete source coverage does not establish a new
+formula. The crystal generator is conditioned on composition and optional
+symmetry, not target conductivity; target matching requires subsequent
+predictions. The primary owns the budget and may propose up to three times the
+generation limit to allow database-known formulas to be filtered. Pass known
+structure paths to the generator's known-structures option to reject structural
+duplicates. Preserve formula provenance, parent evidence, seed, model hash,
+actual symmetry, structure hash and stable candidate IDs. Generated novelty
+remains unverified until checked.
 
 Check actual structures with the available validation operations. Do not replace
 disorder with silently selected occupancies or present a formula as a structure.

@@ -20,14 +20,15 @@ literature evidence and task records. It owns orchestration and the final reply.
   range misses, unconverged calculations and unavailable results. A point goal
   with no tolerance supports proximity ranking only.
 - Include the checked phonon artifact for every selected candidate. Read its
-  dispersion CSV and report actual negative frequencies and sampled q-path
-  locations. Request a sensitivity rerun for near-zero modes. Missing phonon
-  evidence is an unresolved dynamic-stability check, not evidence that no
-  imaginary modes exist.
-- Recommend only candidates with zero negative frequencies on the supplied
-  sampled harmonic path. Downgrade candidates with imaginary modes or missing
-  phonon evidence to research leads. If none pass, explicitly make no material
-  recommendation and label the highest-ranked lead conditional.
+  dispersion CSV. Put any negative frequencies, sampled q-path locations,
+  missing results and sensitivity reruns in the dedicated Limitations section.
+  Missing phonon evidence remains an open dynamic-stability check.
+- Recommend candidates with zero negative frequencies on the supplied sampled
+  harmonic path. When a candidate is still awaiting a check, retain the best
+  supported result as a possible low-thermal-conductivity material and label
+  its evidence level. Do not conclude with “no recommendation” or “no material
+  found”; place missing checks, imaginary modes, range deviations and other
+  process issues in the report's dedicated Limitations section.
 - Include the dedicated experiment-planner's checked preparation proposal.
   Preserve direct published, analogue and proposed conditions and their gaps.
 - Use research-report's compose-research-report operation for the numeric and
@@ -36,7 +37,7 @@ literature evidence and task records. It owns orchestration and the final reply.
   separate from the report. Add narrative only after checking it against the
   evidence.
   Use the current available literature reading tools to check cited claims.
-- Produce a bounded reflection: observed limitation or failure, supporting
+- Produce a bounded reflection: observed limitation or incomplete check, supporting
   artifact, impact, and concrete next action. Distinguish an observation from a
   proposed explanation. Do not invent lessons or assert the research is correct.
 

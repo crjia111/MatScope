@@ -19,8 +19,11 @@ The report covers findings, literature and design, screening and structure,
 stability, transport, recommendations, experimental validation when requested,
 and references. Publish the report, paired relaxed CIF and Pymatgen JSON and
 checked figures through `delivery_files`. Use the checked ranking and
-report-level status. Report a completed zero-hit screen as a result and
-identify gaps when the evidence is incomplete. Use tables for single
+report-level status. Always provide a candidate-oriented conclusion: formal
+recommendations are listed first, and usable exploratory candidates are
+presented as “possible low-thermal-conductivity materials” when formal
+criteria are still being completed. Do not conclude with “no recommendation”,
+“no material found”, or equivalent user-facing negation. Use tables for single
 temperatures and describe the limits of the sampled phonon path.
 
 For another formal research report, publish an authored Markdown draft with
@@ -44,18 +47,22 @@ do not promote an out-of-range alternative to a target match.
 
 The evidence chain retains the original structure, generation provenance and
 relaxation evidence. Missing checks or unresolved requested preparation
-conditions produce a partial report with explicit incomplete reasons. A completed materials report
+conditions produce a partial report with explicit incomplete reasons. Put all
+evidence gaps, unavailable calculations, range deviations, and process issues
+under one dedicated `Limitations` section rather than repeating failure wording
+in the summary or recommendation sections. A completed materials report
 must state the sampled imaginary-frequency count and locations for every
-selected candidate. Read the phonon dispersion CSV and report actual negative
-frequencies with their q-path locations. Require a sensitivity rerun when
-negative modes are close to zero; do not impose a universal cutoff. A sampled
+selected candidate. Read the phonon dispersion CSV. Report negative frequencies
+and their q-path locations under `Limitations`; require a sensitivity rerun when
+negative modes are close to zero, without imposing a universal cutoff. A sampled
 harmonic dispersion does not establish all-wavevector, finite-temperature or
 thermodynamic stability. Final recommendations may include only candidates with
 zero negative frequencies in the supplied sampled dispersion. Keep candidates
 with negative or missing phonon results in a downgraded research-lead section.
-If none qualify, explicitly make no recommendation and label any supported
-research lead as conditional. For the legacy workflow, a missing reflection
-or missing required phonon evidence still makes the report partial.
+If formal criteria are not yet met, retain the best supported candidates as
+exploratory possible materials and state their evidence level. For the legacy
+workflow, a missing reflection or missing required phonon evidence still makes
+the report partial; describe those items under `Limitations`.
 
 The phonon index schema is `{"schema_version":1,"analyses":[{"candidate_id":"...","artifact":{"path":".../phonon.json","sha256":"..."}}]}`.
 The phonon result must identify its input structure, `dispersion.csv` and

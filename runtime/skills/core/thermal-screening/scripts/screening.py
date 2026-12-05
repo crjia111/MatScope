@@ -2,9 +2,24 @@
 import math
 import re
 import csv
+from fractions import Fraction
 from pathlib import Path
 
 from common import file_identity, read_json, workspace_path
+
+SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+FORMULA_TOKEN = re.compile(r"\b(?:[A-Z][a-z]?(?:\d+(?:\.\d+)?)?){1,}\b")
+
+
+def formula_key(formula):
+    formula = str(formula).translate(SUBSCRIPTS)
+    if not FORMULA_TOKEN.fullmatch(formula):
+        return formula
+    amounts = {}
+    for element, amount in re.findall(r"([A-Z][a-z]?)(\d+(?:\.\d+)?)?", formula):
+        amounts[element] = amounts.get(element, Fraction(0)) + Fraction(amount or 1)
+    first = next(iter(sorted(amounts.items())))[1]
+    return tuple((element, value / first) for element, value in sorted(amounts.items())) if first else formula
 
 
 def finite(value, *, positive=False):
@@ -167,6 +182,13 @@ def research_evidence(row, brief):
         raise ValueError(row["failure"])
     if row.get("origin_type") != "generated":
         raise ValueError("Database structures are comparison references")
+    if brief.get("formula_mode") == "user_specified":
+        if row.get("formula_novelty_status") != "user_specified":
+            raise ValueError("An explicit user formula must retain its user-specified origin")
+    elif (row.get("formula_novelty_status") != "novel_to_database"
+          or not isinstance(row.get("formula_rationale"), str) or not row["formula_rationale"].strip()
+          or not isinstance(row.get("formula_evidence"), list) or not row["formula_evidence"]):
+        raise ValueError("An automatically proposed formula needs checked database novelty and evidence")
     generation_receipt = read_json(reference(row["generation_receipt"]))
     if (generation_receipt.get("skill"), generation_receipt.get("operation"), generation_receipt.get("usable")) != (
         "crystal-generation", "generate-crystals", True
@@ -252,13 +274,27 @@ def screen_research(manifest, *, rank):
     if type(limit) is not int or not 1 <= limit <= 3:
         raise ValueError("Transport limit must be from 1 to 3")
     rows, shortlist, leads, evidence_gap_ids = [], [], [], []
+    known_formula_keys = {formula_key(value) for value in manifest.get("known_formulas", [])}
+    explicit_formulas = manifest.get("formula_mode") == "user_specified"
     for row in manifest["candidates"]:
         if row.get("origin_type") != "generated":
             continue
         record = {key: row.get(key) for key in ("candidate_id", "formula", "origin_type", "structure",
                   "relaxed_structure", "original_novelty", "relaxed_novelty", "phonon", "hull",
-                  "free_energy_hull", "hull_assessments", "transport", "transport_status", "prediction")}
+                  "free_energy_hull", "hull_assessments", "transport", "transport_status", "prediction",
+                  "formula_novelty_status", "formula_rationale", "formula_evidence")}
         try:
+            formula_key_value = formula_key(row["formula"])
+            if explicit_formulas:
+                if row.get("formula_novelty_status") != "user_specified":
+                    raise ValueError("Explicit formula provenance is missing")
+            elif (row.get("formula_novelty_status") != "novel_to_database"
+                  or formula_key_value in known_formula_keys
+                  or not isinstance(row.get("formula_rationale"), str)
+                  or not row["formula_rationale"].strip()
+                  or not isinstance(row.get("formula_evidence"), list)
+                  or not row["formula_evidence"]):
+                raise ValueError("Generated candidate does not have a checked novel formula")
             relaxed, model, literature_complete = research_evidence(row, manifest)
             if temperature == 300:
                 prediction = read_json(reference(row["prediction"]))
@@ -308,7 +344,10 @@ def screen_research(manifest, *, rank):
             "temperature_K": temperature, "target": target, "unit": "W/(m K)", "candidates": rows,
             "shortlist": shortlist[:limit], "generated_alternatives": leads[:1],
             "unresolved": [row for row in rows if row["validation"] != "eligible"], "evidence_gap_ids": evidence_gap_ids,
-            "references": references, "limitations": [
+            "references": references, "formula_mode": manifest.get("formula_mode"),
+            "known_formulas": manifest.get("known_formulas", []),
+            "formula_checks": manifest.get("formula_checks", []),
+            "generation_gaps": manifest.get("generation_gaps", []), "limitations": [
                 "Novelty is limited to the recorded literature and database search scope.",
                 "Conductivity and stability describe the selected model, convergence tests and phase references."
             ]}

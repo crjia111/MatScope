@@ -182,7 +182,8 @@ def compose_research(args, screening, plans, result):
     result["inputs"].append(screening["manifest"])
     validated = screen(manifest)
     if any(screening.get(key) != validated[key] for key in (
-        "shortlist", "candidates", "references", "temperature_K", "target", "generated_alternatives"
+        "shortlist", "candidates", "references", "temperature_K", "target", "generated_alternatives",
+        "formula_mode", "known_formulas", "formula_checks", "generation_gaps"
     )):
         raise ValueError("The screening document differs from the validated candidate manifest")
     recommendations = validated["shortlist"]

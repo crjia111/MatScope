@@ -234,8 +234,8 @@ fn thermal_review_retry_reuses_the_verified_attempt_without_dispatching() {
     let input = "results/research/thermal-fixture/data/summary.json";
     let review = "results/research/thermal-fixture/data-review.json";
     std::fs::create_dir_all(fixture.path.join(input).parent().unwrap()).unwrap();
-    std::fs::write(fixture.path.join(input), r#"{"formulas":["SiC"]}"#).unwrap();
-    std::fs::write(fixture.path.join(review), r#"{"formulas":["SiC"],"rationale":{"SiC":"Checked the source receipt"}}"#).unwrap();
+    std::fs::write(fixture.path.join(input), r#"{"formulas":["SiC"],"known_formulas":["SiC"],"database_candidates":[{"source":"mp","source_id":"mp-1"}]}"#).unwrap();
+    std::fs::write(fixture.path.join(review), r#"{"formulas":["Si2C"],"rationale":{"Si2C":"Checked the source receipt"},"evidence":{"Si2C":[{"source":"mp","id":"mp-1"}]}}"#).unwrap();
     let definition = serde_json::from_value(serde_json::json!({
         "schemaVersion":2, "title":"Thermal review recovery", "goal":"Verify the review",
         "defaultInputs":{"workflowKey":"thermal-fixture"},

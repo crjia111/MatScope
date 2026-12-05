@@ -52,7 +52,8 @@ TRANSIENT_FAILURES = {"timeout", "network", "rate_limit", "server_error"}
 OPERATIONS = {
     "literature": {"literature-search": {"search-papers"}, "paper-analysis": {"download-paper", "extract-text"}},
     "data": {"materials-search": {"search-materials", "discover-materials"}},
-    "generate": {"crystal-generation": {"generate-crystals", "validate-cif"}, "materials-novelty": {"check-novelty"}},
+    "generate": {"crystal-generation": {"generate-crystals", "validate-cif"},
+                 "materials-search": {"search-materials"}, "materials-novelty": {"check-novelty"}},
     "relax": {"structure-optimization": {"relax-structure"}, "materials-novelty": {"check-novelty"}},
     "stability": {"phonon-analysis": {"calculate-phonon"}, "phase-stability": {"calculate-hull", "calculate-free-energy-hull"}},
     "conductivity": {"thermal-conductivity": {"predict-conductivity", "calculate-transport"}},
@@ -288,7 +289,7 @@ class Stage:
                        PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
             env.pop("MP_API", None)
             env.pop("SCIMESH_MP_UNAVAILABLE", None)
-            if not (self.stage == "data" and skill == "materials-search" and
+            if not (self.stage in {"data", "generate"} and skill == "materials-search" and
                     "--sources" in args and args[args.index("--sources") + 1] == "mp"):
                 env.pop("MP_API_KEY", None)
             runner = skill_root / "scripts/runtime.py"
@@ -592,12 +593,18 @@ class Stage:
             return result, detail if result is not None else {**detail, "status": "failed"}
 
         formulas = list(self.brief["formulas"])
+        database_formulas = set()
+        database_candidates = []
         if not formulas:
             result, _ = query("mp", "discover-materials",
                               ["--elements", *self.brief["required_elements"], "--limit", "10"],
                               "discover-materials", self.receipts)
-            formulas = [row["formula"] for row in (result or {}).get("candidates", []) if row.get("formula")]
+            discovered = (result or {}).get("candidates", [])
+            formulas = [row["formula"] for row in discovered if row.get("formula")]
+            database_formulas.update(row["formula"] for row in discovered if row.get("formula"))
+            database_candidates.extend(discovered)
         formulas = list(dict.fromkeys(Composition(value, strict=True).reduced_formula for value in formulas))
+        database_formulas.update(formulas)
         required, excluded = set(self.brief["required_elements"]), set(self.brief.get("excluded_elements", []))
         formulas = [value for value in formulas if required <= {element.symbol for element in Composition(value).elements}
                     and not excluded.intersection(element.symbol for element in Composition(value).elements)]
@@ -645,10 +652,21 @@ class Stage:
                 if result and source_coverage["status"] != "complete":
                     stats["incomplete"] += 1
                 records = report.get("records", [])
+                if records:
+                    database_formulas.add(formula)
                 if source_coverage["status"] == "complete" and not records:
                     stats["zero_hits"] += 1
                 stats["records"] += len(records)
                 for row in records:
+                    try:
+                        composition = Composition(row.get("formula"), strict=True)
+                    except (TypeError, ValueError):
+                        composition = None
+                    if composition:
+                        database_formulas.add(composition.reduced_formula)
+                        database_candidates.append({"formula": composition.reduced_formula, "source": source,
+                                                    "source_id": row.get("source_id"),
+                                                    "url": row.get("url"), "structure": row.get("cif")})
                     link = {"url": row["url"]} if row.get("url") else {}
                     document = Path(result["data"]).parent / row["cif"] if row.get("cif") else None
                     if document is not None:
@@ -665,8 +683,15 @@ class Stage:
                             for system in systems}
         phase_coverage = {system: ("missing_structures" if query["coverage"] == "complete" and query.get("missing_structure_count")
                                    else query["coverage"]) for system, query in phase_references.items()}
+        for query in phase_references.values():
+            database_formulas.update(query.get("formulas", []))
+            database_formulas.update(row.get("formula") for row in query.get("references", []) if row.get("formula"))
+        database_formulas.discard(None)
         return {"formulas": formulas, "coverage": coverage, "phase_coverage": phase_coverage,
                 "references": references, "phase_references": phase_references, "source_summary": source_summary,
+                "known_formulas": sorted({Composition(value, strict=True).reduced_formula for value in database_formulas}),
+                "formula_mode": "user_specified" if self.brief["formulas"] else "element_discovery",
+                "database_candidates": database_candidates,
                 "needs_candidate_formulas": not formulas and not self.brief["formulas"]}
 
     def search_reference_phases(self, system, mp_unavailable, deadline):
@@ -749,15 +774,68 @@ class Stage:
         if "formula_evidence" in formulas:
             survey["fulltext_formulas"] = [formula for formula, evidence in formulas["formula_evidence"].items()
                                            if evidence["fulltext_papers"]]
-        rows, accepted, generation_gaps = [], [], []
+        rows, accepted, generation_gaps, formula_checks = [], [], [], []
         formulas = data["formulas"]
+        formula_rationale, formula_evidence = {}, {}
+        rationale_by_formula, evidence_by_formula = {}, {}
+        formula_status = {}
         if not self.brief["formulas"]:
             from pymatgen.core import Composition
+
             data_review = self.expert_review("data-review", "data-review.json")
-            selected = {Composition(value, strict=True).reduced_formula for value in data_review["formulas"]}
-            formulas = [formula for formula in formulas if formula in selected]
+            formulas = []
+            formula_rationale = data_review.get("rationale", {})
+            formula_evidence = data_review.get("evidence", {})
+            proposed = []
+            required = set(self.brief["required_elements"])
+            excluded = set(self.brief.get("excluded_elements", []))
+            for value in data_review.get("formulas", []):
+                try:
+                    composition = Composition(value, strict=True)
+                    formula = composition.reduced_formula
+                except (TypeError, ValueError):
+                    formula_checks.append({"formula": value, "status": "invalid"})
+                    continue
+                if formula in proposed:
+                    continue
+                elements = {element.symbol for element in composition.elements}
+                if not required <= elements or excluded & elements:
+                    formula_checks.append({"formula": formula, "status": "violates_element_constraints"})
+                    continue
+                rationale = formula_rationale.get(value, formula_rationale.get(formula))
+                evidence = formula_evidence.get(value, formula_evidence.get(formula))
+                if not isinstance(rationale, str) or not rationale.strip() or not isinstance(evidence, list) or not evidence:
+                    formula_checks.append({"formula": formula, "status": "missing_rationale_or_evidence"})
+                    continue
+                proposed.append(formula)
+                rationale_by_formula[formula] = rationale
+                evidence_by_formula[formula] = evidence
+            known = {Composition(value, strict=True).reduced_formula for value in data.get("known_formulas", [])}
+            proposal_budget = min(30, self.brief["generated_limit"] * 3)
+            if len(proposed) > proposal_budget:
+                formula_checks.append({"status": "proposal_budget_exhausted", "limit": proposal_budget,
+                                       "omitted": len(proposed) - proposal_budget})
+            for formula in proposed[:proposal_budget]:
+                if formula in known:
+                    formula_checks.append({"formula": formula, "status": "known_in_database"})
+                    continue
+                check = self.check_formula_novelty(formula)
+                formula_checks.append(check)
+                if check["status"] == "novel_to_database":
+                    formulas.append(formula)
+                    formula_status[formula] = "novel_to_database"
+                    data.setdefault("coverage", {})[formula] = {
+                        source: {"status": "complete" if status == "no_match" else status}
+                        for source, status in check["sources"].items()
+                    }
+                    if len(formulas) >= self.brief["generated_limit"]:
+                        break
+            formulas = list(dict.fromkeys(formulas))
+        else:
+            formulas = list(dict.fromkeys(formulas))
+            formula_status = {formula: "user_specified" for formula in formulas}
         if not formulas:
-            generation_gaps.append("candidate_formulas_unavailable")
+            generation_gaps.append("novel_formulas_unavailable" if not self.brief["formulas"] else "candidate_formulas_unavailable")
         for index, formula in enumerate(formulas):
             count, extra = divmod(self.brief["generated_limit"], len(formulas))
             known = [item["structure"] for item in data["references"] if item["formula"] == formula]
@@ -773,6 +851,9 @@ class Stage:
             for row in (result or {}).get("structures", []):
                 row["generation_receipt"] = generation_receipt
                 row["formula"] = formula
+                row["formula_novelty_status"] = formula_status.get(formula, "user_specified")
+                row["formula_rationale"] = rationale_by_formula.get(formula)
+                row["formula_evidence"] = evidence_by_formula.get(formula, [])
                 rows.append(row)
                 checked = self.call("crystal-generation", "validate-cif", ["--input", row["structure"]["path"]],
                                     name=f"{row['candidate_id']}-validate", inputs=[row["structure"]["path"]])
@@ -780,7 +861,36 @@ class Stage:
                     row["failure"] = "CIF validation failed"
                 elif self.novelty(row, "original", data, survey, accepted):
                     accepted.append(row)
-        return {"candidates": rows, "survey": survey, "generation_gaps": generation_gaps}
+        if not accepted:
+            generation_gaps.append("no_valid_generated_structure")
+        return {"candidates": rows, "survey": survey, "generation_gaps": generation_gaps,
+                "formula_checks": formula_checks}
+
+    def check_formula_novelty(self, formula):
+        """Require complete exact-formula coverage before calling a formula new."""
+        statuses = {}
+        known = False
+        incomplete = False
+        for source in SOURCES:
+            outcome = self.call("materials-search", "search-materials",
+                                ["--formula", formula, "--limit", "1", "--sources", source],
+                                name=f"formula-check-{formula}-{source}", expected="materials.json")
+            if not outcome:
+                statuses[source] = "incomplete"
+                incomplete = True
+                continue
+            report = read_json(outcome["data"])
+            coverage = report.get("coverage", {}).get(source, {})
+            if report.get("records"):
+                statuses[source] = "known"
+                known = True
+            elif coverage.get("status") != "complete":
+                statuses[source] = "incomplete"
+                incomplete = True
+            else:
+                statuses[source] = "no_match"
+        status = "known_in_database" if known else "incomplete" if incomplete else "novel_to_database"
+        return {"formula": formula, "status": status, "sources": statuses}
 
     def relaxation(self, row, pressure=0):
         structure = row["structure"]["path"]
@@ -835,7 +945,9 @@ class Stage:
             if self.novelty(row, "relaxed", data, generation["survey"], accepted):
                 accepted.append(row)
         return {"candidates": rows, "references": selected[:known_limit], "phase_references": phase_references,
-                "generation_gaps": generation.get("generation_gaps", []), "reference_groups": planned}
+                "generation_gaps": generation.get("generation_gaps", []), "reference_groups": planned,
+                "formula_checks": generation.get("formula_checks", []),
+                "known_formulas": data.get("known_formulas", []), "formula_mode": data.get("formula_mode")}
 
     def stability(self):
         relaxation = self.dependency("relax")
@@ -889,7 +1001,9 @@ class Stage:
                     row.setdefault("hull_assessments", {})[kind] = {"status": "not_assessed",
                                                                     "gaps": [{"reason": "calculation_failed"}]}
         return {"candidates": rows, "references": references, "phase_references": list(selected.values()),
-                "generation_gaps": relaxation.get("generation_gaps", [])}
+                "generation_gaps": relaxation.get("generation_gaps", []),
+                "formula_checks": relaxation.get("formula_checks", []),
+                "known_formulas": data.get("known_formulas", []), "formula_mode": data.get("formula_mode")}
 
     def conductivity(self):
         from screening import research_evidence, evidence_failure, target_distance

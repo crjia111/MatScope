@@ -15,7 +15,8 @@ def evidence_value(value):
 
 
 def candidate_audit(row):
-    fields = ("candidate_id", "formula", "origin_type", "validation", "reason", "failure", "elements", "literature_status",
+    fields = ("candidate_id", "formula", "origin_type", "formula_novelty_status", "formula_rationale", "formula_evidence",
+              "validation", "reason", "failure", "elements", "literature_status",
               "structure", "relaxed_structure", "relaxation", "zero_pressure_relaxation",
               "generation", "generation_receipt", "original_novelty", "relaxed_novelty",
               "phonon", "hull", "free_energy_hull", "hull_assessments", "transport", "prediction", "match",
@@ -98,6 +99,10 @@ def deliver(args, screening, manifest, recommendations, leads, plans, result):
         "literature_searches": searches, "catalogues": catalogues, "papers": evidence_value(papers),
         "literature_benchmarks": evidence_value(benchmarks),
         "literature_formula_coverage": coverage,
+        "formula_mode": screening.get("formula_mode"),
+        "known_formulas": screening.get("known_formulas", []),
+        "formula_checks": screening.get("formula_checks", []),
+        "generation_gaps": screening.get("generation_gaps", []),
         "candidates": [candidate_audit(row) for row in rows.values()],
         "database_references": evidence_value(screening.get("references", [])),
         "experimental_plans": evidence_value(plans), "incomplete_reasons": gaps,

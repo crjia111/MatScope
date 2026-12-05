@@ -42,6 +42,16 @@ generated result is returned separately in `generated_alternatives`. It remains
 exploratory and may be outside the target range; include a conditional preparation
 proposal without labeling it as a target hit.
 
+For schema version 2 element-driven research, the data review proposes formulas
+from evidence rather than selecting from the known database formulas. Each
+proposal needs a rationale and source-linked evidence. The host normalizes the
+reduced formula and queries every configured database; any hit, invalid element
+set, or incomplete query excludes that formula from generation. A complete
+no-match check is recorded as `formula_novelty_status: novel_to_database`.
+Explicit user formulas are exempt and use `formula_novelty_status:
+user_specified`; they are never described as new formulas. At least one generated
+structure must pass validation before formal candidate screening can proceed.
+
 ## Recommendation semantics
 
 Rank by Kappa-P target distance. Report Kappa-MTP separately; do not average the
